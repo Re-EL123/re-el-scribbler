@@ -11,24 +11,36 @@ export default withApi(async (req, res) => {
   }
 
   const { email, password, display_name } = req.body || {};
+  const emailInput = String(email || '').trim();
+  const passwordInput = String(password || '');
+  const nameInput = String(display_name || '').trim();
 
-  if (!email || !EMAIL_RE.test(String(email).trim())) {
+  if (emailInput.length > 254) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Email address is too long');
+  }
+  if (!emailInput || !EMAIL_RE.test(emailInput)) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Enter a valid email address');
   }
-  if (!password || String(password).length < 8) {
+  if (!passwordInput || passwordInput.length < 8) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Password must be at least 8 characters');
   }
-  if (!display_name || !String(display_name).trim()) {
+  if (passwordInput.length > 128) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Password must be 128 characters or fewer');
+  }
+  if (!nameInput) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Display name is required');
   }
+  if (nameInput.length > 80) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Display name must be 80 characters or fewer');
+  }
 
-  const cleanEmail = String(email).trim().toLowerCase();
-  const cleanName = String(display_name).trim().slice(0, 80);
+  const cleanEmail = emailInput.toLowerCase();
+  const cleanName = nameInput;
   const supabase = serviceClient();
 
   const { data, error } = await supabase.auth.admin.createUser({
     email: cleanEmail,
-    password: String(password),
+    password: passwordInput,
     email_confirm: true,
     user_metadata: { display_name: cleanName }
   });
@@ -49,7 +61,7 @@ export default withApi(async (req, res) => {
 
   const { data: session, error: signInError } = await supabase.auth.signInWithPassword({
     email: cleanEmail,
-    password: String(password)
+    password: passwordInput
   });
 
   if (signInError || !session?.session) {

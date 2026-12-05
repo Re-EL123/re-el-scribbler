@@ -44,7 +44,11 @@
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 1rem;
+}
+
+.auth-form .form-group {
+  margin-bottom: 0;
 }
 
 .auth-footer {
@@ -65,17 +69,138 @@
   font-weight: 600;
 }
 
-.auth-footer a:hover {
+.auth-footer a:hover,
+.auth-footer a:focus-visible {
   text-decoration: underline;
 }
 
+/* ---------- Inputs with leading icons ---------- */
+.input-with-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-icon .input-icon {
+  position: absolute;
+  left: 0.875rem;
+  width: 18px;
+  height: 18px;
+  color: var(--color-slate-grey);
+  pointer-events: none;
+}
+
+.input-with-icon input {
+  width: 100%;
+  padding-left: 2.5rem;
+}
+
+.input-with-icon.has-toggle input {
+  padding-right: 2.5rem;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-slate-grey);
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  color: var(--color-deep-sky-blue);
+  background: var(--color-background-grey);
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid var(--color-sky-blue);
+  outline-offset: 1px;
+}
+
+.password-toggle .lucide {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Field-level feedback ---------- */
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: #c0392b;
+}
+
+.field-error .lucide {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1px;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-slate-grey);
+}
+
+.form-group.has-error label {
+  color: #c0392b;
+}
+
+.form-group.has-error input {
+  border-color: #dc2626;
+}
+
+.form-group.has-error input:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+.password-strength {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.password-strength span {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-light-grey);
+  transition: background 0.2s ease;
+}
+
+.password-strength[data-score="1"] span:nth-child(-n+1) { background: #ef4444; }
+.password-strength[data-score="2"] span:nth-child(-n+2) { background: #f59e0b; }
+.password-strength[data-score="3"] span:nth-child(-n+3) { background: #84cc16; }
+.password-strength[data-score="4"] span { background: #1c7a4b; }
+
+/* ---------- Form-level status ---------- */
 .auth-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   padding: 0.75rem 1rem;
   border-radius: var(--radius-md);
   font-size: 0.875rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.25rem;
   background: var(--color-background-grey);
   color: var(--color-charcoal);
+}
+
+.auth-status .status-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
 }
 
 .auth-status-error {
@@ -86,4 +211,56 @@
 .auth-status-success {
   background: #e3f6ec;
   color: #1c7a4b;
+}
+
+.auth-status-loading {
+  background: var(--color-pale-sky-blue);
+  color: var(--color-deep-sky-blue);
+}
+
+.auth-status-loading .status-loading,
+.btn-spinner {
+  animation: auth-spin 0.9s linear infinite;
+}
+
+@keyframes auth-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ---------- Submit button states ---------- */
+.btn[data-loading="true"] {
+  opacity: 0.8;
+  cursor: progress;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn .lucide {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 1.75rem 1.25rem;
+  }
+
+  .auth-header h1 {
+    font-size: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-status-loading .status-loading,
+  .btn-spinner {
+    animation: none;
+  }
 }

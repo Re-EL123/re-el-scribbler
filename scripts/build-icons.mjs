@@ -67,7 +67,13 @@ const NAMES = [
   'minus',
   'maximize-2',
   'minimize-2',
-  'columns-3'
+  'columns-3',
+  'mail',
+  'lock',
+  'eye-off',
+  'circle-alert',
+  'circle-check',
+  'shield-check'
 ];
 
 const icons = {};

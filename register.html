@@ -28,21 +28,59 @@
         <h1>Create your account</h1>
         <p>Start writing your next book</p>
       </div>
-      <form id="register-form" class="auth-form">
-        <div class="form-group">
+      <form id="register-form" class="auth-form" novalidate>
+        <div class="auth-status" role="alert" aria-live="polite" hidden>
+          <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+          <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+          <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+          <span data-status-text></span>
+        </div>
+        <div class="form-group" data-field="email">
           <label for="email">Email</label>
-          <input type="email" id="email" name="email" autocomplete="email" required>
+          <div class="input-with-icon">
+            <i data-lucide="mail" class="input-icon" aria-hidden="true"></i>
+            <input type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required aria-describedby="email-error">
+          </div>
+          <p class="field-error" id="email-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
         </div>
-        <div class="form-group">
-          <label for="password">Password</label>
-          <input type="password" id="password" name="password" autocomplete="new-password" required>
-        </div>
-        <div class="form-group">
+        <div class="form-group" data-field="display_name">
           <label for="display_name">Display Name</label>
-          <input type="text" id="display_name" name="display_name" autocomplete="name" required>
+          <div class="input-with-icon">
+            <i data-lucide="user" class="input-icon" aria-hidden="true"></i>
+            <input type="text" id="display_name" name="display_name" autocomplete="name" placeholder="How should we call you?" maxlength="80" required aria-describedby="display_name-error">
+          </div>
+          <p class="field-error" id="display_name-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
         </div>
-        <button type="submit" class="btn btn-primary btn-full btn-with-icon">
-          <i data-lucide="user-plus"></i><span>Sign Up</span>
+        <div class="form-group" data-field="password">
+          <label for="password">Password</label>
+          <div class="input-with-icon has-toggle">
+            <i data-lucide="lock" class="input-icon" aria-hidden="true"></i>
+            <input type="password" id="password" name="password" autocomplete="new-password" placeholder="At least 8 characters" required aria-describedby="password-error password-strength-label">
+            <button type="button" class="password-toggle" data-password-toggle aria-label="Show password" aria-pressed="false" aria-controls="password">
+              <i data-lucide="eye" class="icon-visible" aria-hidden="true"></i>
+              <i data-lucide="eye-off" class="icon-hidden" aria-hidden="true" hidden></i>
+            </button>
+          </div>
+          <div class="password-strength" data-strength aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          <p class="field-hint" data-strength-label id="password-strength-label">Use at least 8 characters.</p>
+          <p class="field-error" id="password-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+        </div>
+        <div class="form-group" data-field="confirm_password">
+          <label for="confirm_password">Confirm Password</label>
+          <div class="input-with-icon has-toggle">
+            <i data-lucide="shield-check" class="input-icon" aria-hidden="true"></i>
+            <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" placeholder="Re-enter your password" required aria-describedby="confirm_password-error">
+            <button type="button" class="password-toggle" data-password-toggle aria-label="Show password" aria-pressed="false" aria-controls="confirm_password">
+              <i data-lucide="eye" class="icon-visible" aria-hidden="true"></i>
+              <i data-lucide="eye-off" class="icon-hidden" aria-hidden="true" hidden></i>
+            </button>
+          </div>
+          <p class="field-error" id="confirm_password-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full btn-with-icon" data-auth-submit>
+          <i data-lucide="user-plus" class="btn-icon" aria-hidden="true"></i>
+          <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+          <span data-button-label>Sign Up</span>
         </button>
       </form>
       <div class="auth-footer">

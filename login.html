@@ -28,17 +28,37 @@
         <h1>Welcome back</h1>
         <p>Sign in to continue writing</p>
       </div>
-      <form id="login-form" class="auth-form">
-        <div class="form-group">
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="auth-status" role="alert" aria-live="polite" hidden>
+          <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+          <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+          <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+          <span data-status-text></span>
+        </div>
+        <div class="form-group" data-field="email">
           <label for="email">Email</label>
-          <input type="email" id="email" name="email" autocomplete="email" required>
+          <div class="input-with-icon">
+            <i data-lucide="mail" class="input-icon" aria-hidden="true"></i>
+            <input type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required aria-describedby="email-error">
+          </div>
+          <p class="field-error" id="email-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
         </div>
-        <div class="form-group">
+        <div class="form-group" data-field="password">
           <label for="password">Password</label>
-          <input type="password" id="password" name="password" autocomplete="current-password" required>
+          <div class="input-with-icon has-toggle">
+            <i data-lucide="lock" class="input-icon" aria-hidden="true"></i>
+            <input type="password" id="password" name="password" autocomplete="current-password" placeholder="Enter your password" required aria-describedby="password-error">
+            <button type="button" class="password-toggle" data-password-toggle aria-label="Show password" aria-pressed="false" aria-controls="password">
+              <i data-lucide="eye" class="icon-visible" aria-hidden="true"></i>
+              <i data-lucide="eye-off" class="icon-hidden" aria-hidden="true" hidden></i>
+            </button>
+          </div>
+          <p class="field-error" id="password-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
         </div>
-        <button type="submit" class="btn btn-primary btn-full btn-with-icon">
-          <i data-lucide="log-in"></i><span>Sign In</span>
+        <button type="submit" class="btn btn-primary btn-full btn-with-icon" data-auth-submit>
+          <i data-lucide="log-in" class="btn-icon" aria-hidden="true"></i>
+          <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+          <span data-button-label>Sign In</span>
         </button>
       </form>
       <div class="auth-footer">

@@ -54,6 +54,57 @@ async function callAnthropic(prompt, context) {
   return data.content?.[0]?.text?.trim() || '';
 }
 
+function huggingFaceToken() {
+  return process.env.HF_TOKEN || process.env.HUGGINGFACE_API_TOKEN || process.env.HF_API_TOKEN || '';
+}
+
+async function callHuggingFace(prompt, context) {
+  const token = huggingFaceToken();
+  const model = process.env.HF_MODEL || 'mistralai/Mistral-7B-Instruct-v0.3';
+  const userContent = context ? `${prompt}\n\n---\nContext:\n${context}` : prompt;
+  const messages = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: userContent }
+  ];
+
+  // Inference Providers router offers an OpenAI-compatible chat endpoint.
+  const router = await fetch('https://router.huggingface.co/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      model,
+      messages,
+      max_tokens: 800,
+      temperature: 0.7
+    })
+  });
+  if (router.ok) {
+    const data = await router.json();
+    const message = data.choices?.[0]?.message?.content?.trim();
+    if (message) return { message, model };
+  }
+
+  // Fallback for deployments where the router is unavailable: the classic
+  // serverless text-generation endpoint for the same model.
+  const direct = await fetch(`https://api-inference.huggingface.co/models/${encodeURIComponent(model)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      inputs: `${SYSTEM_PROMPT}\n\n${userContent}\n\nAssistant:`,
+      parameters: { max_new_tokens: 800, temperature: 0.7, return_full_text: false }
+    })
+  });
+  if (!direct.ok) {
+    const detail = await direct.text();
+    throw new ApiError(502, 'AI_PROVIDER_ERROR', `Hugging Face error: ${direct.status} ${detail.slice(0, 200)}`);
+  }
+  const data = await direct.json();
+  const generated = Array.isArray(data)
+    ? data[0]?.generated_text
+    : data.generated_text;
+  return { message: String(generated || '').trim(), model };
+}
+
 export default withApi(async (req, res) => {
   await requireUser(req);
 
@@ -69,6 +120,10 @@ export default withApi(async (req, res) => {
   const context = body.context ? String(body.context).slice(0, 12000) : '';
   const provider = (process.env.AI_PROVIDER || 'openai').toLowerCase();
 
+  if ((provider === 'huggingface' || provider === 'hf') && huggingFaceToken()) {
+    const result = await callHuggingFace(prompt.slice(0, 4000), context);
+    return ok(res, { ...result, provider: 'huggingface' });
+  }
   if (provider === 'anthropic' && process.env.ANTHROPIC_API_KEY) {
     const message = await callAnthropic(prompt.slice(0, 4000), context);
     return ok(res, { message, provider: 'anthropic' });
@@ -81,6 +136,6 @@ export default withApi(async (req, res) => {
   throw new ApiError(
     503,
     'AI_NOT_CONFIGURED',
-    'The writing assistant is not configured yet. Add an AI API key to enable it.'
+    'The writing assistant is not configured yet. Set AI_PROVIDER and an API key (OPENAI_API_KEY, ANTHROPIC_API_KEY, or HF_TOKEN).'
   );
 });

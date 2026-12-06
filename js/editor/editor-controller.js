@@ -6,6 +6,7 @@ import { initMediaManager } from '../core/media-manager.js';
 import { initSelectionBubble } from '../core/selection-bubble.js';
 import { initFindReplace } from '../core/find-replace.js';
 import { htmlToDocxBlob } from '../../vendor/html-to-docx-lite.js';
+import { htmlToMarkdown, htmlToPlainText, buildFullHtml } from '../utils/export-format.js';
 
 const params = new URLSearchParams(location.search);
 const projectId = params.get('projectId');
@@ -1110,36 +1111,54 @@ function wireExport() {
       if (nameEl) nameEl.textContent = 'Preparing...';
       try {
         const { export: data } = await api(`/projects/${projectId}/export`, { params: { format: fmt } });
+        const project = data.project || {};
+        const docs = data.documents || [];
+        const name = safeName(project.title);
+        const title = project.title || 'Untitled';
+        const author = project.author_name || '';
+        const body = docs.map((d) => d.html || '').join('\n');
+        const printableBody = docs.map((d) => d.html || '').join('\n<div class="page-break"></div>\n');
+        const fullHtml = buildFullHtml({
+          title,
+          author,
+          subtitle: project.subtitle || '',
+          body,
+          language: project.language || 'en',
+          generatedAt: data.generated_at || new Date().toISOString()
+        });
+
         if (fmt === 'html') {
-          const body = (data.documents || []).map((d) => d.html).join('\n');
-          const full = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.project.title)}</title>
-<style>body{font-family:Georgia,serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.8;color:#111827;}img{max-width:100%;}</style>
-</head><body><h1>${escapeHtml(data.project.title)}</h1>${data.project.author_name ? `<p><em>by ${escapeHtml(data.project.author_name)}</em></p>` : ''}${body}</body></html>`;
-          downloadBlob(full, `${safeName(data.project.title)}.html`, 'text/html');
+          downloadBlob(fullHtml, `${name}.html`, 'text/html;charset=utf-8');
         } else if (fmt === 'txt') {
-          const text = (data.documents || []).map((d) => stripHtml(d.html)).join('\n\n');
-          downloadBlob(text, `${safeName(data.project.title)}.txt`, 'text/plain');
+          const header = `${title}\n${'='.repeat(Math.max(4, title.length))}\n${author ? `by ${author}\n` : ''}\n`;
+          const text = docs.map((d) => htmlToPlainText(d.html || '')).join('\n\n');
+          downloadBlob(`${header}${text}\n`, `${name}.txt`, 'text/plain;charset=utf-8');
         } else if (fmt === 'md') {
-          const md = (data.documents || []).map((d) => stripHtmlToMd(d.html)).join('\n\n');
-          downloadBlob(md, `${safeName(data.project.title)}.md`, 'text/markdown');
+          const header = `# ${title}\n\n${author ? `*by ${author}*\n\n` : ''}`;
+          const md = docs.map((d) => htmlToMarkdown(d.html || '')).join('\n');
+          downloadBlob(`${header}${md}\n`, `${name}.md`, 'text/markdown;charset=utf-8');
         } else if (fmt === 'pdf') {
-          const body = (data.documents || []).map((d) => d.html).join('\n');
-          const full = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.project.title)}</title>
-<style>body{font-family:Georgia,serif;max-width:40rem;margin:2rem auto;padding:1rem;line-height:1.8;color:#111827;}img{max-width:100%;page-break-inside:avoid;}table{page-break-inside:avoid;}</style>
-</head><body><h1>${escapeHtml(data.project.title)}</h1>${data.project.author_name ? `<p><em>by ${escapeHtml(data.project.author_name)}</em></p>` : ''}${body}</body></html>`;
+          const printable = buildFullHtml({
+            title,
+            author,
+            subtitle: project.subtitle || '',
+            body: printableBody,
+            language: project.language || 'en',
+            generatedAt: data.generated_at || new Date().toISOString()
+          });
           const w = window.open('', '_blank', 'width=800,height=600');
           if (w) {
-            w.document.write(full);
+            w.document.write(printable);
             w.document.close();
             setTimeout(() => { w.print(); }, 300);
           } else {
-            downloadBlob(full, `${safeName(data.project.title)}.html`, 'text/html');
+            downloadBlob(printable, `${name}.html`, 'text/html;charset=utf-8');
           }
         } else if (fmt === 'docx') {
-          const body = (data.documents || []).map((d) => d.html).join('\n');
           try {
-            const blob = htmlToDocxBlob(body, data.project.title);
-            downloadBlob(blob, `${safeName(data.project.title)}.docx`, blob.type);
+            const docxBody = `<h1>${escapeHtml(title)}</h1>${author ? `<p><em>by ${escapeHtml(author)}</em></p>` : ''}${body}`;
+            const blob = htmlToDocxBlob(docxBody, title);
+            downloadBlob(blob, `${name}.docx`, blob.type);
           } catch (e) {
             toast('DOCX export failed', 'error');
           }
@@ -1159,14 +1178,12 @@ function wireExport() {
 
 function safeName(t){ return (t || 'book').replace(/[^\w\-]+/g, '_'); }
 function downloadBlob(content, filename, type){
-  const blob = new Blob([content], { type });
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function stripHtml(h){ return String(h||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim(); }
-function stripHtmlToMd(h){ return stripHtml(h); }
 
 
 /* ---------- Keyboard / focus ---------- */

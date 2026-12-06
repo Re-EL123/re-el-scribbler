@@ -60,7 +60,7 @@ function huggingFaceToken() {
 
 async function callHuggingFace(prompt, context) {
   const token = huggingFaceToken();
-  const model = process.env.HF_MODEL || 'mistralai/Mistral-7B-Instruct-v0.3';
+  const model = process.env.HF_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash';
   const userContent = context ? `${prompt}\n\n---\nContext:\n${context}` : prompt;
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },

@@ -290,16 +290,21 @@ async function selectDocument(docId) {
 }
 
 function focusEditor() {
-  contentEl().focus();
-  const sel = window.getSelection();
-  if (sel.rangeCount === 0) {
-    const range = document.createRange();
-    range.selectNodeContents(contentEl());
-    range.collapse(false);
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }
-  rememberSelection();
+  const apply = () => {
+    contentEl().focus();
+    const sel = window.getSelection();
+    if (sel.rangeCount === 0) {
+      const range = document.createRange();
+      range.selectNodeContents(contentEl());
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    rememberSelection();
+  };
+  // Focusing before stylesheets load forces a layout pass (FOUC warning).
+  if (document.readyState === 'complete') apply();
+  else window.addEventListener('load', apply, { once: true });
 }
 
 function updateWordCount() {

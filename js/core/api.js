@@ -47,7 +47,9 @@ export async function api(path, { method = 'GET', body, params, retry = true } =
 
   if (!res.ok || data.success === false) {
     const code = data?.error?.code || 'INTERNAL';
-    const message = data?.error?.message || `Request failed (${res.status})`;
+    const message =
+      data?.error?.message ||
+      (res.status === 404 ? 'The API is not available from this origin.' : `Request failed (${res.status})`);
     throw new ApiError(code, message, res.status);
   }
 

@@ -376,20 +376,26 @@ async function loadProjects() {
     updateStats();
   } catch (err) {
     state.error = err;
+    const apiMissing = err?.status === 404;
     const message = err?.message || 'Could not load your books';
     if (listEl) {
       renderEmpty(listEl, {
         icon: 'circle-alert',
-        title: message,
-        message: 'Check your connection and try again.',
-        actionLabel: 'Try Again',
+        title: apiMissing ? 'API unavailable from this origin' : message,
+        message: apiMissing
+          ? 'Run the app with “npm run dev” (Vercel dev), or deploy it to Vercel so /api routes are served.'
+          : 'Check your connection and try again.',
+        actionLabel: apiMissing ? '' : 'Try Again',
         actionIcon: 'loader-circle',
-        retry: true
+        retry: !apiMissing
       });
     }
-    if (recentEl) renderEmpty(recentEl, { icon: 'circle-alert', title: 'Recent books unavailable' });
+    if (recentEl) renderEmpty(recentEl, {
+      icon: 'circle-alert',
+      title: apiMissing ? 'Recent books unavailable' : 'Could not load recent books'
+    });
     if (countEl) countEl.textContent = '';
-    toast(message, 'error');
+    if (!apiMissing) toast(message, 'error');
   } finally {
     state.loading = false;
     markReady();
@@ -398,7 +404,7 @@ async function loadProjects() {
 
 /* ---------- View switching ---------- */
 
-function showView(hash) {
+function showView(hash, focus = true) {
   const name = VIEW_BY_HASH[hash] || 'overview';
   document.querySelectorAll('.dashboard-view').forEach((view) => {
     view.hidden = view.dataset.view !== name;
@@ -410,7 +416,9 @@ function showView(hash) {
     const heading = view.querySelector('h1, h2');
     if (heading) {
       heading.setAttribute('tabindex', '-1');
-      heading.focus({ preventScroll: true });
+      // Focusing while stylesheets are still loading forces a layout pass.
+      // Only move focus for user-driven navigation, never on initial load.
+      if (focus && document.readyState === 'complete') heading.focus({ preventScroll: true });
     }
   }
   if (name === 'recent') loadRecentDocs();
@@ -2094,7 +2102,7 @@ function init() {
   });
   applyFilterButtons();
   applyViewButtons();
-  loadProjects().finally(() => showView(location.hash || '#overview'));
+  loadProjects().finally(() => showView(location.hash || '#overview', false));
 }
 
 if (document.readyState === 'loading') {

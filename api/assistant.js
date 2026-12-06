@@ -85,8 +85,10 @@ async function callHuggingFace(prompt, context) {
   }
 
   // Fallback for deployments where the router is unavailable: the classic
-  // serverless text-generation endpoint for the same model.
-  const direct = await fetch(`https://api-inference.huggingface.co/models/${encodeURIComponent(model)}`, {
+  // serverless text-generation endpoint. It supports fewer models, so this can
+  // be set separately from HF_MODEL.
+  const fallbackModel = process.env.HF_FALLBACK_MODEL || 'meta-llama/Llama-3.1-8B-Instruct';
+  const direct = await fetch(`https://api-inference.huggingface.co/models/${encodeURIComponent(fallbackModel)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({
@@ -102,7 +104,7 @@ async function callHuggingFace(prompt, context) {
   const generated = Array.isArray(data)
     ? data[0]?.generated_text
     : data.generated_text;
-  return { message: String(generated || '').trim(), model };
+  return { message: String(generated || '').trim(), model: fallbackModel };
 }
 
 export default withApi(async (req, res) => {

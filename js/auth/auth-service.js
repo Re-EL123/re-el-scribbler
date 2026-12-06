@@ -49,6 +49,18 @@ export function getSession() {
   return loadSession();
 }
 
+export function setDisplayName(displayName) {
+  const session = loadSession();
+  if (!session?.user) return null;
+  session.user.display_name = displayName;
+  saveSession(session);
+  return session.user;
+}
+
+export function getSessionExpiry() {
+  return loadSession()?.expires_at || null;
+}
+
 export function getToken() {
   const session = loadSession();
   return session ? session.access_token : null;

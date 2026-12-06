@@ -289,6 +289,12 @@ input:focus, select:focus, textarea:focus {
 .toast.info { background: var(--color-deep-sky-blue); }
 .toast.warning { background: #f59e0b; }
 
+.toast .lucide {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
 .toast-message {
   flex: 1;
   font-size: 0.875rem;

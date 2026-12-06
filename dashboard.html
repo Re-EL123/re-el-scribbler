@@ -31,8 +31,8 @@
           <i data-lucide="panel-left"></i>
         </button>
       </div>
-      <nav class="sidebar-nav">
-        <a href="dashboard.html" class="nav-item active"><i data-lucide="layout-dashboard"></i><span class="nav-label">Dashboard</span></a>
+      <nav class="sidebar-nav" aria-label="Dashboard sections">
+        <a href="#overview" class="nav-item active" aria-current="page"><i data-lucide="layout-dashboard"></i><span class="nav-label">Dashboard</span></a>
         <a href="#my-books" class="nav-item"><i data-lucide="library"></i><span class="nav-label">My Books</span></a>
         <a href="#recent" class="nav-item"><i data-lucide="file-text"></i><span class="nav-label">Recent Documents</span></a>
         <a href="#templates" class="nav-item"><i data-lucide="layout-template"></i><span class="nav-label">Templates</span></a>
@@ -46,96 +46,436 @@
           <span class="sidebar-user-name" id="user-name">Writer</span>
           <span class="sidebar-user-email" id="user-email"></span>
         </div>
-        <button id="new-book-btn" class="btn btn-primary btn-full btn-with-icon">
+        <button id="new-book-btn" type="button" class="btn btn-primary btn-full btn-with-icon">
           <i data-lucide="plus"></i><span class="btn-label">New Book</span>
         </button>
-        <button id="sign-out-btn" class="btn btn-secondary btn-full btn-with-icon" data-action="sign-out">
+        <button id="sign-out-btn" type="button" class="btn btn-secondary btn-full btn-with-icon" data-action="sign-out">
           <i data-lucide="log-out"></i><span class="btn-label">Sign Out</span>
         </button>
       </div>
     </aside>
     <main class="main-content">
+      <div class="dashboard-view" id="view-overview" data-view="overview">
       <header class="content-header">
-        <h1>Dashboard</h1>
+        <div>
+          <h1>Dashboard</h1>
+          <p class="content-subtitle" id="greeting">Your writing, all in one place.</p>
+        </div>
         <div class="header-actions">
-          <button class="btn btn-secondary btn-with-icon" id="import-project-btn">
+          <button type="button" class="btn btn-secondary btn-with-icon" id="import-project-btn">
             <i data-lucide="upload"></i><span class="btn-label">Import Project</span>
           </button>
-          <button class="btn btn-primary btn-with-icon" id="new-book-btn-header">
+          <button type="button" class="btn btn-primary btn-with-icon" id="new-book-btn-header">
             <i data-lucide="plus"></i><span class="btn-label">New Book</span>
           </button>
         </div>
       </header>
 
+      <section class="stats-section" id="overview" aria-label="Writing overview">
+        <div class="stat-card">
+          <span class="stat-icon"><i data-lucide="library" aria-hidden="true"></i></span>
+          <span class="stat-value" id="stat-books">0</span>
+          <span class="stat-label">Books</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon"><i data-lucide="file-text" aria-hidden="true"></i></span>
+          <span class="stat-value" id="stat-words">0</span>
+          <span class="stat-label">Words written</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon"><i data-lucide="circle-check" aria-hidden="true"></i></span>
+          <span class="stat-value" id="stat-published">0</span>
+          <span class="stat-label">Published</span>
+        </div>
+      </section>
+
       <section class="welcome-section">
         <div class="welcome-card">
-          <h2>Welcome to Re-EL Scribbler</h2>
-          <p>Write freely. Organise intelligently. Design beautifully. Publish confidently.</p>
-        </div>
-      </section>
-
-      <section class="continue-writing-section">
-        <h2>Continue Writing</h2>
-        <div id="recent-projects" class="projects-grid">
-          <div class="project-card empty-state">
-            <p>No recent projects</p>
-            <small>Create your first book to get started</small>
+          <span class="welcome-icon"><i data-lucide="feather" aria-hidden="true"></i></span>
+          <div>
+            <h2>Welcome to Re-EL Scribbler</h2>
+            <p>Write freely. Organise intelligently. Design beautifully. Publish confidently.</p>
           </div>
         </div>
       </section>
 
-      <section class="my-projects-section">
+      <section class="continue-writing-section" id="recent-preview">
+        <div class="section-header">
+          <h2>Continue Writing</h2>
+          <button type="button" class="link-button btn-with-icon" data-go-view="recent">View all documents <i data-lucide="arrow-right" aria-hidden="true"></i></button>
+        </div>
+        <div id="recent-preview-list" class="projects-grid" aria-live="polite"></div>
+      </section>
+      </div>
+
+      <section class="dashboard-view my-projects-section" id="view-books" data-view="books" hidden>
         <div class="section-header">
           <h2>My Projects</h2>
-          <div class="view-toggle">
-            <button class="toggle-btn active btn-with-icon" data-view="grid"><i data-lucide="layout-grid"></i> Grid</button>
-            <button class="toggle-btn btn-with-icon" data-view="list"><i data-lucide="list"></i> List</button>
+          <div class="view-toggle" role="group" aria-label="Project layout">
+            <button type="button" class="toggle-btn active btn-with-icon" data-view="grid" aria-pressed="true"><i data-lucide="layout-grid"></i> Grid</button>
+            <button type="button" class="toggle-btn btn-with-icon" data-view="list" aria-pressed="false"><i data-lucide="list"></i> List</button>
           </div>
         </div>
-        <div class="project-filters">
-          <button class="filter-btn active btn-with-icon" data-filter="all"><i data-lucide="layout-grid"></i> All Projects</button>
-          <button class="filter-btn btn-with-icon" data-filter="in_progress"><i data-lucide="loader-circle"></i> In Progress</button>
-          <button class="filter-btn btn-with-icon" data-filter="draft"><i data-lucide="file-text"></i> Draft Complete</button>
-          <button class="filter-btn btn-with-icon" data-filter="review"><i data-lucide="eye"></i> Ready for Review</button>
-          <button class="filter-btn btn-with-icon" data-filter="published"><i data-lucide="check"></i> Published</button>
-          <button class="filter-btn btn-with-icon" data-filter="archived"><i data-lucide="folder-open"></i> Archived</button>
+        <div class="project-toolbar">
+          <div class="project-search">
+            <i data-lucide="search" aria-hidden="true"></i>
+            <input type="search" id="project-search" placeholder="Search books..." aria-label="Search books" autocomplete="off">
+            <button type="button" id="project-search-clear" class="search-clear" aria-label="Clear search" hidden><i data-lucide="x" aria-hidden="true"></i></button>
+          </div>
+          <label class="sort-control" for="project-sort">
+            <span>Sort by</span>
+            <select id="project-sort" class="form-control">
+              <option value="recent">Recently updated</option>
+              <option value="title">Title (A–Z)</option>
+              <option value="words">Word count</option>
+              <option value="created">Date created</option>
+            </select>
+          </label>
         </div>
-        <div id="projects-list" class="projects-grid">
-          <div class="project-card empty-state">
-            <p>No projects yet</p>
-            <button class="btn btn-primary btn-with-icon" id="create-first-book"><i data-lucide="plus"></i> Create Your First Book</button>
+        <div class="project-filters" role="group" aria-label="Filter projects by status">
+          <button type="button" class="filter-btn active btn-with-icon" data-filter="all" aria-pressed="true"><i data-lucide="layout-grid"></i> All Projects</button>
+          <button type="button" class="filter-btn btn-with-icon" data-filter="in_progress" aria-pressed="false"><i data-lucide="loader-circle"></i> In Progress</button>
+          <button type="button" class="filter-btn btn-with-icon" data-filter="draft" aria-pressed="false"><i data-lucide="file-text"></i> Draft Complete</button>
+          <button type="button" class="filter-btn btn-with-icon" data-filter="review" aria-pressed="false"><i data-lucide="eye"></i> Ready for Review</button>
+          <button type="button" class="filter-btn btn-with-icon" data-filter="published" aria-pressed="false"><i data-lucide="check"></i> Published</button>
+          <button type="button" class="filter-btn btn-with-icon" data-filter="archived" aria-pressed="false"><i data-lucide="folder-open"></i> Archived</button>
+        </div>
+        <p id="project-count" class="project-count" role="status" aria-live="polite"></p>
+        <div id="projects-list" class="projects-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="dashboard-view" id="view-recent" data-view="recent" hidden>
+        <div class="view-header">
+          <div>
+            <h2>Recent Documents</h2>
+            <p>Pick up where you left off in any chapter.</p>
+          </div>
+          <button type="button" class="link-button btn-with-icon" data-go-view="books">Browse all books <i data-lucide="arrow-right" aria-hidden="true"></i></button>
+        </div>
+        <div class="project-toolbar">
+          <div class="project-search">
+            <i data-lucide="search" aria-hidden="true"></i>
+            <input type="search" id="document-search" placeholder="Search chapters..." aria-label="Search chapters" autocomplete="off">
+            <button type="button" id="document-search-clear" class="search-clear" aria-label="Clear search" hidden><i data-lucide="x" aria-hidden="true"></i></button>
+          </div>
+          <label class="sort-control" for="document-book">
+            <span>Book</span>
+            <select id="document-book" class="form-control"><option value="all">All books</option></select>
+          </label>
+          <label class="sort-control" for="document-sort">
+            <span>Sort by</span>
+            <select id="document-sort" class="form-control">
+              <option value="recent">Recently edited</option>
+              <option value="title">Title (A–Z)</option>
+              <option value="words">Word count</option>
+              <option value="book">Book name</option>
+            </select>
+          </label>
+        </div>
+        <p id="document-count" class="project-count" role="status" aria-live="polite"></p>
+        <div id="document-list" class="projects-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="dashboard-view" id="view-templates" data-view="templates" hidden>
+        <div class="view-header">
+          <div>
+            <h2>Templates</h2>
+            <p>Choose a starting point — you can change everything later.</p>
+          </div>
+        </div>
+        <div class="template-filters" role="group" aria-label="Filter templates">
+          <button type="button" class="filter-btn active" data-template-filter="all" aria-pressed="true">All templates</button>
+          <button type="button" class="filter-btn" data-template-filter="fiction" aria-pressed="false">Fiction</button>
+          <button type="button" class="filter-btn" data-template-filter="nonfiction" aria-pressed="false">Non-fiction</button>
+          <button type="button" class="filter-btn" data-template-filter="academic" aria-pressed="false">Academic</button>
+        </div>
+        <div class="template-grid">
+          <button type="button" class="template-card" data-template="blank" data-category="fiction">
+            <span class="template-icon"><i data-lucide="file-text" aria-hidden="true"></i></span>
+            <span class="template-name">Blank</span>
+            <span class="template-desc">A clean slate for any kind of book.</span>
+            <span class="template-meta">Simple chapters · no preset sections</span>
+            <span class="template-action">Use template <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+          </button>
+          <button type="button" class="template-card" data-template="novel" data-category="fiction">
+            <span class="template-icon"><i data-lucide="book-open" aria-hidden="true"></i></span>
+            <span class="template-name">Novel</span>
+            <span class="template-desc">Chapter-based fiction layout.</span>
+            <span class="template-meta">Chapters · prose formatting</span>
+            <span class="template-action">Use template <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+          </button>
+          <button type="button" class="template-card" data-template="business" data-category="nonfiction">
+            <span class="template-icon"><i data-lucide="type" aria-hidden="true"></i></span>
+            <span class="template-name">Business Book</span>
+            <span class="template-desc">Structured chapters for professional writing.</span>
+            <span class="template-meta">Headings · bullet summaries</span>
+            <span class="template-action">Use template <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+          </button>
+          <button type="button" class="template-card" data-template="academic" data-category="academic">
+            <span class="template-icon"><i data-lucide="library" aria-hidden="true"></i></span>
+            <span class="template-name">Academic</span>
+            <span class="template-desc">Ready for citations and references.</span>
+            <span class="template-meta">Numbered sections · references</span>
+            <span class="template-action">Use template <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+          </button>
+          <button type="button" class="template-card" data-template="workbook" data-category="nonfiction">
+            <span class="template-icon"><i data-lucide="pencil" aria-hidden="true"></i></span>
+            <span class="template-name">Workbook</span>
+            <span class="template-desc">Exercises, prompts and worksheets.</span>
+            <span class="template-meta">Activities · checklists</span>
+            <span class="template-action">Use template <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+          </button>
+        </div>
+      </section>
+
+      <section class="dashboard-view" id="view-assets" data-view="assets" hidden>
+        <div class="view-header">
+          <div>
+            <h2>Asset Library</h2>
+            <p>Images and files attached to your books.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-with-icon" id="add-asset-btn"><i data-lucide="plus" aria-hidden="true"></i> Add Asset</button>
+        </div>
+        <div class="project-toolbar">
+          <div class="project-search">
+            <i data-lucide="search" aria-hidden="true"></i>
+            <input type="search" id="asset-search" placeholder="Search assets..." aria-label="Search assets" autocomplete="off">
+            <button type="button" id="asset-search-clear" class="search-clear" aria-label="Clear search" hidden><i data-lucide="x" aria-hidden="true"></i></button>
+          </div>
+          <label class="sort-control" for="asset-type">
+            <span>Type</span>
+            <select id="asset-type" class="form-control">
+              <option value="all">All files</option>
+              <option value="image">Images</option>
+              <option value="other">Other files</option>
+            </select>
+          </label>
+        </div>
+        <p id="asset-count" class="project-count" role="status" aria-live="polite"></p>
+        <div id="asset-list" class="asset-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="dashboard-view" id="view-trash" data-view="trash" hidden>
+        <div class="view-header">
+          <div>
+            <h2>Recycle Bin</h2>
+            <p>Restore a book or remove it permanently.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-secondary btn-with-icon" id="restore-all-btn" disabled>
+              <i data-lucide="rotate-ccw" aria-hidden="true"></i><span>Restore All</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-with-icon" id="empty-trash-btn" disabled>
+              <i data-lucide="trash-2" aria-hidden="true"></i><span>Empty Bin</span>
+            </button>
+          </div>
+        </div>
+        <div class="project-toolbar">
+          <div class="project-search">
+            <i data-lucide="search" aria-hidden="true"></i>
+            <input type="search" id="trash-search" placeholder="Search deleted books..." aria-label="Search deleted books" autocomplete="off">
+            <button type="button" id="trash-search-clear" class="search-clear" aria-label="Clear search" hidden><i data-lucide="x" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <p id="trash-count" class="project-count" role="status" aria-live="polite"></p>
+        <div id="trash-list" class="projects-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="dashboard-view" id="view-settings" data-view="settings" hidden>
+        <div class="view-header">
+          <div>
+            <h2>Settings</h2>
+            <p>Manage your profile and account.</p>
+          </div>
+        </div>
+        <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button type="button" class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="profile"><i data-lucide="user" aria-hidden="true"></i> Profile</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="preferences"><i data-lucide="sliders-horizontal" aria-hidden="true"></i> Preferences</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="account"><i data-lucide="settings" aria-hidden="true"></i> Account</button>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="profile" role="tabpanel">
+          <div class="settings-layout">
+            <div class="settings-card">
+              <h3>Profile</h3>
+              <div class="profile-summary">
+                <span class="profile-avatar" id="profile-avatar">W</span>
+                <div>
+                  <strong id="profile-name-preview">Writer</strong>
+                  <span id="profile-email"></span>
+                </div>
+              </div>
+              <form id="profile-form" novalidate>
+                <div class="form-status" role="alert" aria-live="polite" hidden>
+                  <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+                  <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+                  <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+                  <span data-status-text></span>
+                </div>
+                <div class="form-group" data-field="display_name">
+                  <label for="profile-display-name">Display name</label>
+                  <input type="text" id="profile-display-name" name="display_name" maxlength="80" required aria-describedby="profile-name-error profile-name-counter">
+                  <span class="field-counter" id="profile-name-counter">0 / 80</span>
+                  <p class="field-error" id="profile-name-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+                </div>
+                <div class="form-group">
+                  <label for="profile-email-input">Email</label>
+                  <input type="email" id="profile-email-input" readonly>
+                </div>
+                <div class="modal-actions">
+                  <button type="submit" class="btn btn-primary btn-with-icon" data-submit-button>
+                    <i data-lucide="save" class="btn-icon" aria-hidden="true"></i>
+                    <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+                    <span id="profile-save-label">Save changes</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+            <div class="settings-card">
+              <h3><i data-lucide="sparkles" aria-hidden="true"></i> Writing tip</h3>
+              <p class="settings-note">Set a target word count for each book in Book Details to track your progress at a glance.</p>
+              <button type="button" class="link-button btn-with-icon" data-go-view="books">Go to My Books <i data-lucide="arrow-right" aria-hidden="true"></i></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="preferences" role="tabpanel" hidden>
+          <div class="settings-card">
+            <h3><i data-lucide="sliders-horizontal" aria-hidden="true"></i> Dashboard preferences</h3>
+            <p class="settings-note">These settings are stored on this device and applied immediately.</p>
+            <div class="form-group">
+              <label for="pref-view">Default book layout</label>
+              <select id="pref-view" class="form-control"><option value="grid">Grid</option><option value="list">List</option></select>
+            </div>
+            <label class="switch-row" for="pref-compact">
+              <span><strong>Compact cards</strong><small>Show more books on screen</small></span>
+              <input type="checkbox" id="pref-compact">
+            </label>
+            <label class="switch-row" for="pref-progress">
+              <span><strong>Show progress bars</strong><small>Display word-count progress on cards</small></span>
+              <input type="checkbox" id="pref-progress" checked>
+            </label>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-primary btn-with-icon" id="pref-save"><i data-lucide="check" aria-hidden="true"></i> Save preferences</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="account" role="tabpanel" hidden>
+          <div class="settings-layout">
+            <div class="settings-card">
+              <h3>Account</h3>
+              <div class="account-row"><span>Email</span><strong id="account-email">—</strong></div>
+              <div class="account-row"><span>Session</span><strong id="account-session">Active</strong></div>
+              <div class="account-row"><span>Books in library</span><strong id="account-books">0</strong></div>
+              <div class="modal-actions">
+                <button type="button" class="btn btn-secondary btn-with-icon" id="settings-signout-view"><i data-lucide="log-out" aria-hidden="true"></i> Sign Out</button>
+              </div>
+            </div>
+            <div class="settings-card">
+              <h3><i data-lucide="circle-help" aria-hidden="true"></i> Need help?</h3>
+              <p class="settings-note">Shortcuts, FAQs and support contact are all in one place.</p>
+              <button type="button" class="link-button btn-with-icon" data-go-view="help">Open Help & Shortcuts <i data-lucide="arrow-right" aria-hidden="true"></i></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dashboard-view" id="view-help" data-view="help" hidden>
+        <div class="view-header">
+          <div>
+            <h2>Help & Shortcuts</h2>
+            <p>Everything you need to write comfortably.</p>
+          </div>
+          <div class="project-search">
+            <i data-lucide="search" aria-hidden="true"></i>
+            <input type="search" id="help-search" placeholder="Search help..." aria-label="Search help" autocomplete="off">
+            <button type="button" id="help-search-clear" class="search-clear" aria-label="Clear search" hidden><i data-lucide="x" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div class="help-grid">
+          <div class="settings-card">
+            <h3><i data-lucide="list-checks" aria-hidden="true"></i> Getting started</h3>
+            <ol class="steps-list">
+              <li><strong>Create a book</strong><span>Give it a title, author and template.</span></li>
+              <li><strong>Write a chapter</strong><span>Use the editor to draft and format your story.</span></li>
+              <li><strong>Track progress</strong><span>Set a target word count on your book details.</span></li>
+              <li><strong>Export when ready</strong><span>Download HTML, PDF, DOCX or Markdown.</span></li>
+            </ol>
+          </div>
+          <div class="settings-card">
+            <h3><i data-lucide="keyboard" aria-hidden="true"></i> Keyboard shortcuts</h3>
+            <div class="shortcut-list">
+              <div><kbd>Ctrl / Cmd + S</kbd><span>Save the current chapter</span></div>
+              <div><kbd>Ctrl / Cmd + F</kbd><span>Find within the chapter</span></div>
+              <div><kbd>Ctrl / Cmd + B</kbd><span>Bold</span></div>
+              <div><kbd>Ctrl / Cmd + I</kbd><span>Italic</span></div>
+              <div><kbd>Ctrl / Cmd + U</kbd><span>Underline</span></div>
+              <div><kbd>Ctrl / Cmd + Z</kbd><span>Undo</span></div>
+              <div><kbd>Esc</kbd><span>Close dialogs</span></div>
+            </div>
+          </div>
+          <div class="settings-card">
+            <h3><i data-lucide="circle-help" aria-hidden="true"></i> Frequently asked questions</h3>
+            <div class="faq-tools">
+              <button type="button" id="faq-expand" class="link-button">Expand all</button>
+              <button type="button" id="faq-collapse" class="link-button">Collapse all</button>
+            </div>
+            <div class="faq-list">
+              <details><summary>Where are my chapters saved?</summary><p>Changes save locally first, then sync to your account when you are online.</p></details>
+              <details><summary>Can I export my book?</summary><p>Yes. Open a book and use Export in the editor toolbar for HTML, Markdown, TXT, PDF or DOCX.</p></details>
+              <details><summary>How do I restore a deleted book?</summary><p>Open Recycle Bin from the sidebar and choose Restore next to the book.</p></details>
+              <details><summary>Can I import an existing manuscript?</summary><p>Use Import Project in the dashboard header for JSON, HTML, TXT or Markdown files.</p></details>
+            </div>
+          </div>
+          <div class="settings-card">
+            <h3><i data-lucide="mail" aria-hidden="true"></i> Contact support</h3>
+            <p class="settings-note">Something not working? Send us a note and we will help you out.</p>
+            <a class="btn btn-primary btn-with-icon" href="mailto:dev@re-el.com"><i data-lucide="send" aria-hidden="true"></i> Email support</a>
           </div>
         </div>
       </section>
     </main>
   </div>
 
-  <div id="project-wizard-modal" class="modal" style="display: none;">
+  <div id="project-wizard-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="wizard-title" style="display: none;">
     <div class="modal-backdrop" data-close="project-wizard-modal"></div>
     <div class="modal-content">
       <div class="modal-header">
-        <h2>Create New Book</h2>
-        <button class="modal-close" id="wizard-close" aria-label="Close"><i data-lucide="x"></i></button>
+        <h2 id="wizard-title">Create New Book</h2>
+        <button type="button" class="modal-close" id="wizard-close" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body">
-        <form id="project-wizard-form">
+        <form id="project-wizard-form" novalidate>
+          <div class="form-status" role="alert" aria-live="polite" hidden>
+            <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+            <span data-status-text></span>
+          </div>
           <div class="form-row">
-            <div class="form-group">
-              <label for="book-title">Book Title <span style="color: red;">*</span></label>
-              <input type="text" id="book-title" name="title" required>
+            <div class="form-group" data-field="title">
+              <label for="book-title">Book Title <span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" id="book-title" name="title" maxlength="200" required aria-describedby="title-error" autocomplete="off">
+              <p class="field-error" id="title-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
             </div>
-            <div class="form-group">
-              <label for="book-author">Author Name <span style="color: red;">*</span></label>
-              <input type="text" id="book-author" name="author_name" required>
+            <div class="form-group" data-field="author_name">
+              <label for="book-author">Author Name <span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" id="book-author" name="author_name" maxlength="120" required aria-describedby="author_name-error" autocomplete="name">
+              <p class="field-error" id="author_name-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
             </div>
           </div>
-          <div class="form-group">
+          <div class="form-group" data-field="subtitle">
             <label for="book-subtitle">Subtitle</label>
-            <input type="text" id="book-subtitle" name="subtitle">
+            <input type="text" id="book-subtitle" name="subtitle" maxlength="200" aria-describedby="subtitle-counter subtitle-error">
+            <span class="field-counter" id="subtitle-counter" data-counter-for="book-subtitle">0 / 200</span>
+            <p class="field-error" id="subtitle-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
           </div>
-          <div class="form-group">
+          <div class="form-group" data-field="description">
             <label for="book-description">Description</label>
-            <textarea id="book-description" name="description" rows="3"></textarea>
+            <textarea id="book-description" name="description" rows="3" maxlength="2000" aria-describedby="description-counter description-error"></textarea>
+            <span class="field-counter" id="description-counter" data-counter-for="book-description">0 / 2000</span>
+            <p class="field-error" id="description-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -187,38 +527,202 @@
           </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-secondary btn-with-icon" id="wizard-cancel"><i data-lucide="x"></i> Cancel</button>
-            <button type="submit" class="btn btn-primary btn-with-icon"><i data-lucide="book-plus"></i> <span id="wizard-submit-label">Create Book</span></button>
+            <button type="submit" class="btn btn-primary btn-with-icon" data-submit-button>
+              <i data-lucide="book-plus" class="btn-icon" aria-hidden="true"></i>
+              <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+              <span id="wizard-submit-label">Create Book</span>
+            </button>
           </div>
         </form>
       </div>
     </div>
   </div>
 
-  <div id="panel-modal" class="modal" style="display: none;">
+  <div id="panel-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="panel-title" style="display: none;">
     <div class="modal-backdrop" data-close="panel-modal"></div>
     <div class="modal-content">
       <div class="modal-header">
         <h2 id="panel-title">Panel</h2>
-        <button class="modal-close" data-close="panel-modal" aria-label="Close"><i data-lucide="x"></i></button>
+        <button type="button" class="modal-close" data-close="panel-modal" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body" id="panel-body"></div>
     </div>
   </div>
 
-  <div id="import-modal" class="modal" style="display: none;">
+  <div id="import-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title" style="display: none;">
     <div class="modal-backdrop" data-close="import-modal"></div>
     <div class="modal-content">
       <div class="modal-header">
-        <h2>Import Project</h2>
-        <button class="modal-close" data-close="import-modal" aria-label="Close"><i data-lucide="x"></i></button>
+        <h2 id="import-title">Import Project</h2>
+        <button type="button" class="modal-close" data-close="import-modal" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body">
         <p class="inspector-hint">Import a Re-EL Scribbler JSON export, or an HTML / TXT / Markdown manuscript. It will be added as a new book.</p>
-        <input type="file" id="import-file" class="form-control" accept=".json,.html,.htm,.txt,.md">
+        <label class="file-drop" for="import-file">
+          <i data-lucide="upload" aria-hidden="true"></i>
+          <span class="file-drop-title">Choose a manuscript file</span>
+          <span class="file-drop-hint">JSON, HTML, TXT or MD · up to 10 MB</span>
+          <input type="file" id="import-file" class="visually-hidden" accept=".json,.html,.htm,.txt,.md">
+        </label>
+        <p class="file-info" id="import-file-info" hidden><i data-lucide="file-text" aria-hidden="true"></i><span id="import-file-name"></span></p>
+        <p class="field-error" id="import-file-error" role="alert" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary btn-with-icon" data-close="import-modal"><i data-lucide="x"></i> Cancel</button>
-          <button type="button" class="btn btn-primary btn-with-icon" id="import-confirm"><i data-lucide="upload"></i> <span id="import-confirm-label">Import</span></button>
+          <button type="button" class="btn btn-primary btn-with-icon" id="import-confirm">
+            <i data-lucide="upload" class="btn-icon" aria-hidden="true"></i>
+            <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+            <span id="import-confirm-label">Import</span>
+          </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="book-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="book-modal-title" style="display: none;">
+    <div class="modal-backdrop" data-close="book-modal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="book-modal-title">Book details</h2>
+        <button type="button" class="modal-close" data-close="book-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <form id="book-form" novalidate>
+          <input type="hidden" id="book-edit-id">
+          <div class="form-status" role="alert" aria-live="polite" hidden>
+            <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+            <span data-status-text></span>
+          </div>
+          <div class="form-row">
+            <div class="form-group" data-field="title">
+              <label for="book-edit-title">Title <span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" id="book-edit-title" name="title" maxlength="200" required aria-describedby="book-title-error">
+              <p class="field-error" id="book-title-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+            </div>
+            <div class="form-group" data-field="author_name">
+              <label for="book-edit-author">Author <span class="required-mark" aria-hidden="true">*</span></label>
+              <input type="text" id="book-edit-author" name="author_name" maxlength="120" required aria-describedby="book-author-error">
+              <p class="field-error" id="book-author-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+            </div>
+          </div>
+          <div class="form-group" data-field="subtitle">
+            <label for="book-edit-subtitle">Subtitle</label>
+            <input type="text" id="book-edit-subtitle" name="subtitle" maxlength="200" aria-describedby="book-subtitle-counter">
+            <span class="field-counter" id="book-subtitle-counter" data-counter-for="book-edit-subtitle">0 / 200</span>
+          </div>
+          <div class="form-group" data-field="description">
+            <label for="book-edit-description">Description</label>
+            <textarea id="book-edit-description" name="description" rows="3" maxlength="2000" aria-describedby="book-description-counter"></textarea>
+            <span class="field-counter" id="book-description-counter" data-counter-for="book-edit-description">0 / 2000</span>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="book-edit-status">Status</label>
+              <select id="book-edit-status" name="status">
+                <option value="in_progress">In Progress</option>
+                <option value="draft">Draft Complete</option>
+                <option value="review">Ready for Review</option>
+                <option value="published">Published</option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+            <div class="form-group" data-field="target_word_count">
+              <label for="book-edit-target">Target word count</label>
+              <input type="number" id="book-edit-target" name="target_word_count" min="0" max="10000000" step="100" aria-describedby="book-target-error">
+              <p class="field-error" id="book-target-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary btn-with-icon" data-close="book-modal"><i data-lucide="x"></i> Cancel</button>
+            <button type="submit" class="btn btn-primary btn-with-icon" data-submit-button>
+              <i data-lucide="save" class="btn-icon" aria-hidden="true"></i>
+              <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+              <span id="book-save-label">Save changes</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="document-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="document-modal-title" style="display: none;">
+    <div class="modal-backdrop" data-close="document-modal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="document-modal-title">Rename document</h2>
+        <button type="button" class="modal-close" data-close="document-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <form id="document-form" novalidate>
+          <input type="hidden" id="document-edit-project">
+          <input type="hidden" id="document-edit-id">
+          <div class="form-status" role="alert" aria-live="polite" hidden>
+            <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+            <span data-status-text></span>
+          </div>
+          <div class="form-group" data-field="title">
+            <label for="document-edit-title">Document title <span class="required-mark" aria-hidden="true">*</span></label>
+            <input type="text" id="document-edit-title" name="title" maxlength="200" required aria-describedby="document-title-error">
+            <p class="field-error" id="document-title-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary btn-with-icon" data-close="document-modal"><i data-lucide="x"></i> Cancel</button>
+            <button type="submit" class="btn btn-primary btn-with-icon" data-submit-button>
+              <i data-lucide="save" class="btn-icon" aria-hidden="true"></i>
+              <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+              <span id="document-save-label">Save title</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="asset-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="asset-modal-title" style="display: none;">
+    <div class="modal-backdrop" data-close="asset-modal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="asset-modal-title">Add asset</h2>
+        <button type="button" class="modal-close" data-close="asset-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <form id="asset-form" novalidate>
+          <div class="form-status" role="alert" aria-live="polite" hidden>
+            <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+            <span data-status-text></span>
+          </div>
+          <label class="file-drop" for="asset-file">
+            <i data-lucide="upload" aria-hidden="true"></i>
+            <span class="file-drop-title">Choose a file</span>
+            <span class="file-drop-hint">Images, PDF or text · up to 1 MB</span>
+            <input type="file" id="asset-file" class="visually-hidden" accept="image/*,.pdf,.txt,.md,.json">
+          </label>
+          <p class="file-info" id="asset-file-info" hidden><i data-lucide="file-text" aria-hidden="true"></i><span id="asset-file-name"></span></p>
+          <p class="field-error" id="asset-file-error" role="alert" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="asset-book">Book</label>
+              <select id="asset-book" class="form-control"></select>
+            </div>
+            <div class="form-group">
+              <label for="asset-alt">Alt text</label>
+              <input type="text" id="asset-alt" class="form-control" maxlength="500" placeholder="Describe the image">
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary btn-with-icon" data-close="asset-modal"><i data-lucide="x"></i> Cancel</button>
+            <button type="submit" class="btn btn-primary btn-with-icon" data-submit-button>
+              <i data-lucide="plus" class="btn-icon" aria-hidden="true"></i>
+              <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+              <span id="asset-save-label">Add asset</span>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

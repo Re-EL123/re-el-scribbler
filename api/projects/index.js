@@ -20,12 +20,15 @@ export default withApi(async (req, res) => {
   const supabase = serviceClient();
 
   if (req.method === 'GET') {
-    const { data, error } = await supabase
+    const trash = req.query.trash === 'true';
+    const query = supabase
       .from('projects')
       .select('*')
       .eq('owner_id', user.id)
-      .is('deleted_at', null)
-      .order('updated_at', { ascending: false });
+      .order(trash ? 'deleted_at' : 'updated_at', { ascending: false });
+    const { data, error } = trash
+      ? await query.not('deleted_at', 'is', null)
+      : await query.is('deleted_at', null);
 
     if (error) throw new ApiError(500, 'INTERNAL', error.message);
     return ok(res, { projects: data || [] });

@@ -73,6 +73,39 @@ export function passwordStrength(value) {
   return { score: Math.min(score, 4), label: labels[Math.min(score, 4) - 1] };
 }
 
+export const BOOK_LIMITS = {
+  title: 200,
+  author_name: 120,
+  subtitle: 200,
+  description: 2000
+};
+
+function validateText(value, maxLength, requiredMessage) {
+  const text = asText(value);
+  const errors = [];
+  if (!text) {
+    if (requiredMessage) errors.push(requiredMessage);
+  } else if (text.length > maxLength) {
+    errors.push(`Use ${maxLength} characters or fewer.`);
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+export function validateBookForm(values = {}) {
+  const fields = {
+    title: validateText(values.title, BOOK_LIMITS.title, 'Book title is required.'),
+    author_name: validateText(values.author_name, BOOK_LIMITS.author_name, 'Author name is required.'),
+    subtitle: validateText(values.subtitle, BOOK_LIMITS.subtitle),
+    description: validateText(values.description, BOOK_LIMITS.description)
+  };
+  return { ok: Object.values(fields).every((result) => result.ok), fields };
+}
+
+export function validateProjectInput(input) {
+  const { ok, fields } = validateBookForm(input);
+  return { ok, errors: Object.values(fields).flatMap((result) => result.errors) };
+}
+
 export function validateLoginForm(values = {}) {
   const fields = {
     email: validateEmail(values.email),

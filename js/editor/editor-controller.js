@@ -9,6 +9,7 @@ import { htmlToDocxBlob } from '../../vendor/html-to-docx-lite.js';
 
 const params = new URLSearchParams(location.search);
 const projectId = params.get('projectId');
+const requestedDocId = params.get('docId');
 
 const state = {
   project: null,
@@ -22,7 +23,8 @@ const state = {
   selectedImage: null,
   searchMatches: [],
   searchIndex: -1,
-  savedRange: null
+  savedRange: null,
+  previewHtml: ''
 };
 
 const contentEl = () => document.getElementById('page-content');
@@ -58,10 +60,84 @@ function setSaveStatus(text, statusClass) {
   el.querySelector('.status-text').textContent = text;
   el.classList.remove('status-saved', 'status-saving', 'status-unsaved');
   if (statusClass) el.classList.add(statusClass);
+  const icons = { 'status-saved': 'icon-saved', 'status-saving': 'icon-saving', 'status-unsaved': 'icon-error' };
+  el.querySelectorAll('.status-icon').forEach((icon) => icon.setAttribute('hidden', ''));
+  const active = icons[statusClass] && el.querySelector(`.${icons[statusClass]}`);
+  if (active) active.removeAttribute('hidden');
 }
 
 function setSyncStatus(text) {
   document.getElementById('sync-status').textContent = text;
+}
+
+/* ---------- Modal & form helpers ---------- */
+
+let lastModalFocus = null;
+
+function openEditorModal(id, focusSelector) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  lastModalFocus = document.activeElement;
+  modal.removeAttribute('aria-hidden');
+  modal.style.display = 'flex';
+  const target = (focusSelector && modal.querySelector(focusSelector)) ||
+    modal.querySelector('input, select, textarea, button, a[href]');
+  if (target) target.focus();
+}
+
+function closeEditorModal(id) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  modal.style.display = 'none';
+  modal.setAttribute('aria-hidden', 'true');
+  if (lastModalFocus && document.contains(lastModalFocus)) lastModalFocus.focus();
+  lastModalFocus = null;
+}
+
+function setFieldError(form, name, messages) {
+  const group = form.querySelector(`[data-field="${name}"]`);
+  const error = group?.querySelector('.field-error');
+  const input = group?.querySelector('input, textarea, select');
+  if (!group || !error || !input) return;
+  const text = error.querySelector('span') || error;
+  const visible = Array.isArray(messages) ? messages.length > 0 : Boolean(messages);
+  text.textContent = visible ? (Array.isArray(messages) ? messages[0] : messages) : '';
+  error.hidden = !visible;
+  group.classList.toggle('has-error', visible);
+  input.setAttribute('aria-invalid', String(visible));
+}
+
+function setFormStatus(form, message, type) {
+  const box = form.querySelector('.form-status');
+  if (!box) return;
+  const text = box.querySelector('[data-status-text]') || box;
+  text.textContent = message || '';
+  box.hidden = !message;
+  box.classList.remove('form-status-loading', 'form-status-error', 'form-status-success');
+  box.querySelectorAll('.status-icon').forEach((icon) => icon.setAttribute('hidden', ''));
+  if (message && type) {
+    box.classList.add(`form-status-${type}`);
+    const icon = box.querySelector(`.status-${type}`);
+    if (icon) icon.removeAttribute('hidden');
+  }
+}
+
+function setButtonLoading(button, busy, label, loadingText, defaultText) {
+  if (!button) return;
+  button.disabled = busy;
+  button.dataset.loading = String(busy);
+  if (label) label.textContent = busy ? loadingText : defaultText;
+  const defaultIcon = button.querySelector('.btn-icon:not(.btn-spinner)');
+  const spinner = button.querySelector('.btn-spinner');
+  if (defaultIcon) defaultIcon.toggleAttribute('hidden', busy);
+  if (spinner) spinner.toggleAttribute('hidden', !busy);
+}
+
+function titleError(value) {
+  const title = String(value || '').trim();
+  if (!title) return ['A title is required.'];
+  if (title.length > 200) return ['Use 200 characters or fewer.'];
+  return [];
 }
 
 /* ---------- Selection preservation ---------- */
@@ -162,7 +238,16 @@ function focusEditor() {
 }
 
 function updateWordCount() {
-  document.getElementById('word-count').textContent = countWords(getCleanHtml()).toLocaleString();
+  const words = countWords(getCleanHtml());
+  document.getElementById('word-count').textContent = words.toLocaleString();
+  const target = Number(state.project?.target_word_count) || 85000;
+  const percent = target > 0 ? Math.min(100, Math.round((words / target) * 100)) : 0;
+  const bar = document.getElementById('writing-progress-bar');
+  if (bar) bar.style.width = `${percent}%`;
+  const wrap = document.getElementById('writing-progress');
+  if (wrap) wrap.setAttribute('aria-valuenow', String(percent));
+  const label = document.getElementById('progress-label');
+  if (label) label.textContent = `${percent}%`;
 }
 
 function markUnsaved() {
@@ -273,6 +358,29 @@ function wireToolbar() {
 
   document.getElementById('search-btn').addEventListener('click', toggleSearch);
   document.getElementById('preview-btn').addEventListener('click', openPreview);
+
+  const commands = {
+    'bold-btn': 'bold',
+    'italic-btn': 'italic',
+    'underline-btn': 'underline',
+    'align-left': 'justifyLeft',
+    'align-center': 'justifyCenter',
+    'align-right': 'justifyRight',
+    'align-justify': 'justifyFull',
+    bullets: 'insertUnorderedList',
+    numbers: 'insertOrderedList'
+  };
+  const updateStates = () => {
+    Object.entries(commands).forEach(([id, command]) => {
+      const button = document.getElementById(id);
+      if (button) button.setAttribute('aria-pressed', String(document.queryCommandState(command)));
+    });
+  };
+  document.addEventListener('selectionchange', () => {
+    if (selectionInEditor()) updateStates();
+  });
+  contentEl().addEventListener('keyup', updateStates);
+  contentEl().addEventListener('mouseup', updateStates);
 }
 
 /* ---------- Inspector tabs ---------- */
@@ -301,11 +409,22 @@ function wireInspector() {
     btn.addEventListener('click', () => exec(btn.dataset.align));
   });
 
+  const imageUrl = document.getElementById('image-url');
+  imageUrl.addEventListener('input', () => {
+    if (imageUrl.getAttribute('aria-invalid') === 'true') imageUrl.removeAttribute('aria-invalid');
+  });
   document.getElementById('image-insert-url').addEventListener('click', () => {
-    const url = document.getElementById('image-url').value.trim();
-    if (!url) return;
+    const url = imageUrl.value.trim();
+    const valid = /^https?:\/\/\S+$/i.test(url) || /^data:image\//i.test(url);
+    if (!url || !valid) {
+      imageUrl.setAttribute('aria-invalid', 'true');
+      toast('Enter a valid http(s) image URL.', 'warning');
+      imageUrl.focus();
+      return;
+    }
     insertHtml(`<img src="${escapeHtml(url)}" alt="" style="max-width:100%;">`);
-    document.getElementById('image-url').value = '';
+    imageUrl.value = '';
+    imageUrl.removeAttribute('aria-invalid');
   });
   document.getElementById('image-upload').addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -486,40 +605,78 @@ function wireSearch() {
 /* ---------- Preview ---------- */
 
 async function openPreview() {
-  const modal = document.getElementById('preview-modal');
   const container = document.getElementById('preview-content');
-  modal.style.display = 'flex';
+  const meta = document.getElementById('preview-meta');
+  openEditorModal('preview-modal');
   container.innerHTML = '<p>Loading preview...</p>';
+  meta.textContent = 'Loading preview...';
   try {
     const { export: data } = await api(`/projects/${projectId}/export`, { params: { format: 'html' } });
     const head = `<h1>${escapeHtml(data.project.title)}</h1>${
       data.project.author_name ? `<p><em>by ${escapeHtml(data.project.author_name)}</em></p>` : ''
     }`;
-    container.innerHTML = head + data.documents.map((d) => d.html || '').join('<hr>');
+    state.previewHtml = head + (data.documents || []).map((d) => d.html || '').join('<hr>');
+    container.innerHTML = state.previewHtml;
+    meta.textContent = `${data.project.title} · ${(data.documents || []).length} ${(data.documents || []).length === 1 ? 'chapter' : 'chapters'}`;
   } catch (err) {
+    state.previewHtml = '';
+    meta.textContent = 'Preview unavailable';
     container.innerHTML = `<p>${escapeHtml(err.message)}</p>`;
   }
 }
 
 function wirePreview() {
-  const modal = document.getElementById('preview-modal');
-  modal.querySelectorAll('[data-close="preview-modal"]').forEach((el) => {
-    el.addEventListener('click', () => {
-      modal.style.display = 'none';
-    });
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') modal.style.display = 'none';
+  document.getElementById('preview-print').addEventListener('click', () => window.print());
+  document.getElementById('preview-download').addEventListener('click', () => {
+    if (!state.previewHtml) {
+      toast('The preview is not ready yet.', 'warning');
+      return;
+    }
+    const title = state.project?.title || 'book';
+    const full = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
+<style>body{font-family:Georgia,serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.8;color:#111827;}img{max-width:100%;}</style>
+</head><body>${state.previewHtml}</body></html>`;
+    downloadBlob(full, `${safeName(title)}.html`, 'text/html');
+    toast('Preview downloaded.', 'success');
   });
 }
 
 /* ---------- Structure / title / export ---------- */
 
 function wireStructure() {
-  const addChapter = async () => {
-    const count = state.documents.length + 1;
-    const title = prompt('Chapter title:', `Chapter ${count}`);
-    if (!title) return;
+  const open = () => {
+    const form = document.getElementById('chapter-form');
+    const input = document.getElementById('chapter-title-input');
+    input.value = `Chapter ${state.documents.length + 1}`;
+    setFieldError(form, 'title', []);
+    setFormStatus(form, '', null);
+    setButtonLoading(form.querySelector('[data-submit-button]'), false, document.getElementById('chapter-submit-label'), 'Adding...', 'Add Chapter');
+    openEditorModal('chapter-modal', '#chapter-title-input');
+    input.select();
+  };
+  document.getElementById('add-chapter').addEventListener('click', open);
+  document.getElementById('add-section').addEventListener('click', open);
+}
+
+function wireChapterModal() {
+  const form = document.getElementById('chapter-form');
+  const input = document.getElementById('chapter-title-input');
+  const button = form.querySelector('[data-submit-button]');
+  const label = document.getElementById('chapter-submit-label');
+
+  input.addEventListener('input', () => setFieldError(form, 'title', titleError(input.value)));
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errors = titleError(input.value);
+    setFieldError(form, 'title', errors);
+    if (errors.length) {
+      setFormStatus(form, errors[0], 'error');
+      input.focus();
+      return;
+    }
+    const title = input.value.trim();
+    setFormStatus(form, 'Adding chapter...', 'loading');
+    setButtonLoading(button, true, label, 'Adding...', 'Add Chapter');
     try {
       const { section } = await api(`/projects/${projectId}/structure`, {
         method: 'POST',
@@ -529,32 +686,69 @@ function wireStructure() {
         method: 'POST',
         body: { title, section_id: section.id }
       });
-      state.documents.push(doc);
+      if (!state.documents.some((item) => item.id === doc.id)) state.documents.push(doc);
+      setFormStatus(form, 'Chapter added.', 'success');
+      toast('Chapter added.', 'success');
       renderNavigator();
       selectDocument(doc.id);
+      window.setTimeout(() => closeEditorModal('chapter-modal'), 500);
     } catch (err) {
-      toast(err.message, 'error');
+      setFormStatus(form, err.message || 'Could not add the chapter', 'error');
+      toast(err.message || 'Could not add the chapter', 'error');
+    } finally {
+      setButtonLoading(button, false, label, 'Adding...', 'Add Chapter');
     }
-  };
-
-  document.getElementById('add-chapter').addEventListener('click', addChapter);
-  document.getElementById('add-section').addEventListener('click', addChapter);
+  });
 }
 
 function wireTitle() {
-  document.getElementById('rename-book').addEventListener('click', async () => {
-    const title = prompt('Rename book:', state.project.title);
-    if (!title || title === state.project.title) return;
+  const form = document.getElementById('rename-book-form');
+  const input = document.getElementById('rename-book-input');
+  const button = form.querySelector('[data-submit-button]');
+  const label = document.getElementById('rename-book-label');
+
+  document.getElementById('rename-book').addEventListener('click', () => {
+    input.value = state.project?.title || '';
+    setFieldError(form, 'title', []);
+    setFormStatus(form, '', null);
+    setButtonLoading(button, false, label, 'Saving...', 'Save title');
+    openEditorModal('rename-book-modal', '#rename-book-input');
+    input.select();
+  });
+
+  input.addEventListener('input', () => {
+    setFieldError(form, 'title', titleError(input.value));
+    const status = form.querySelector('.form-status');
+    if (status?.classList.contains('form-status-error')) setFormStatus(form, '', null);
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errors = titleError(input.value);
+    setFieldError(form, 'title', errors);
+    if (errors.length) {
+      setFormStatus(form, errors[0], 'error');
+      input.focus();
+      return;
+    }
+    setFormStatus(form, 'Saving title...', 'loading');
+    setButtonLoading(button, true, label, 'Saving...', 'Save title');
     try {
       const { project } = await api(`/projects/${projectId}`, {
         method: 'PATCH',
-        body: { title }
+        body: { title: input.value.trim() }
       });
       state.project = project;
       document.getElementById('book-title').textContent = project.title;
       document.title = `${project.title} - Re-EL Scribbler`;
+      setFormStatus(form, 'Book renamed.', 'success');
+      toast('Book renamed.', 'success');
+      window.setTimeout(() => closeEditorModal('rename-book-modal'), 500);
     } catch (err) {
-      toast(err.message, 'error');
+      setFormStatus(form, err.message || 'Could not rename the book', 'error');
+      toast(err.message || 'Could not rename the book', 'error');
+    } finally {
+      setButtonLoading(button, false, label, 'Saving...', 'Save title');
     }
   });
 }
@@ -563,13 +757,17 @@ function wireExport() {
   document.getElementById('export-btn').addEventListener('click', () => {
     const modal = document.getElementById('export-modal');
     if (modal) {
-      modal.style.display = 'flex';
+      openEditorModal('export-modal');
       refreshIcons(modal);
     }
   });
   document.querySelectorAll('#export-modal [data-export-format]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const fmt = btn.dataset.exportFormat;
+      const nameEl = btn.querySelector('.panel-item-name');
+      const originalLabel = nameEl?.textContent || '';
+      btn.disabled = true;
+      if (nameEl) nameEl.textContent = 'Preparing...';
       try {
         const { export: data } = await api(`/projects/${projectId}/export`, { params: { format: fmt } });
         if (fmt === 'html') {
@@ -607,9 +805,13 @@ function wireExport() {
           }
         }
         const modal = document.getElementById('export-modal');
-        if (modal) modal.style.display = 'none';
+        if (modal) closeEditorModal('export-modal');
+        toast(`${originalLabel || 'Export'} download started.`, 'success');
       } catch (err) {
         toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        if (nameEl) nameEl.textContent = originalLabel;
       }
     });
   });
@@ -687,6 +889,31 @@ function wireEditingBehaviour() {
   });
 }
 
+function wireSpellcheck() {
+  const button = document.getElementById('spell-toggle-btn');
+  const label = document.getElementById('spell-status');
+  const icon = button.querySelector('i[data-lucide]');
+  let enabled = true;
+  contentEl().spellcheck = true;
+  button.addEventListener('click', () => {
+    enabled = !enabled;
+    contentEl().spellcheck = enabled;
+    button.setAttribute('aria-pressed', String(enabled));
+    label.textContent = `Spelling: ${enabled ? 'On' : 'Off'}`;
+    if (icon) icon.setAttribute('data-lucide', enabled ? 'check' : 'x');
+    refreshIcons(button);
+  });
+}
+
+function wireEditorExtras() {
+  document.getElementById('shortcuts-btn').addEventListener('click', () => {
+    openEditorModal('shortcuts-modal');
+  });
+  document.getElementById('editor-new-book-btn').addEventListener('click', () => {
+    location.href = 'dashboard.html#my-books';
+  });
+}
+
 /* ---------- Init ---------- */
 
 async function init() {
@@ -703,7 +930,7 @@ async function init() {
   if (user) {
     const nameEl = document.getElementById('user-name');
     const emailEl = document.getElementById('user-email');
-    if (nameEl) nameEl.textContent = user.user_metadata?.display_name || user.email?.split('@')[0] || 'Writer';
+    if (nameEl) nameEl.textContent = user.display_name || user.user_metadata?.display_name || user.email?.split('@')[0] || 'Writer';
     if (emailEl) emailEl.textContent = user.email || '';
   }
 
@@ -727,7 +954,10 @@ async function init() {
   wireToolbar();
   wireInspector();
   wireStructure();
+  wireChapterModal();
   wireTitle();
+  wireSpellcheck();
+  wireEditorExtras();
   wireExport();
   wirePreview();
   wireSearch();
@@ -740,7 +970,8 @@ async function init() {
 
   if (state.documents.length > 0) {
     const sorted = state.documents.slice().sort((a, b) => (a.position || 0) - (b.position || 0));
-    selectDocument(sorted[0].id);
+    const initial = sorted.find((doc) => doc.id === requestedDocId) || sorted[0];
+    selectDocument(initial.id);
   } else {
     setSaveStatus('No chapters', 'status-unsaved');
   }
@@ -804,11 +1035,30 @@ function wireZen() {
 }
 
 function editorModalClose() {
-  document.querySelectorAll('[data-close]').forEach(el => {
-    el.addEventListener('click', () => {
-      const id = el.dataset.close;
-      const m = document.getElementById(id);
-      if (m) m.style.display = 'none';
-    });
+  document.querySelectorAll('[data-close]').forEach((el) => {
+    el.addEventListener('click', () => closeEditorModal(el.dataset.close));
+  });
+  document.addEventListener('keydown', (event) => {
+    const modal = [...document.querySelectorAll('.modal')].reverse()
+      .find((item) => item.style.display === 'flex');
+    if (!modal) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeEditorModal(modal.id);
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...modal.querySelectorAll('input:not([type="hidden"]), select, textarea, button, a[href]')]
+      .filter((el) => !el.disabled && el.getClientRects().length);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   });
 }

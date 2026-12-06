@@ -26,28 +26,34 @@
     <p class="app-loader-text">Re-EL Scribbler</p>
   </div>
   <div class="editor-layout">
-    <aside class="sidebar app-sidebar collapsed" id="editor-sidebar">
+    <aside class="sidebar app-sidebar" id="editor-sidebar">
       <div class="sidebar-header">
         <img src="assets/logos/Re-EL Scribbler Logo Badge.png" alt="Re-EL Scribbler" class="sidebar-logo">
         <h2>Re-EL Scribbler</h2>
-        <button class="sidebar-toggle" data-sidebar-toggle aria-label="Toggle sidebar" aria-expanded="false">
+        <button class="sidebar-toggle" data-sidebar-toggle aria-label="Toggle sidebar" aria-expanded="true">
           <i data-lucide="panel-left"></i>
         </button>
       </div>
-      <nav class="sidebar-nav">
-        <a href="dashboard.html" class="nav-item"><i data-lucide="layout-dashboard"></i><span class="nav-label">Dashboard</span></a>
+      <nav class="sidebar-nav" aria-label="Editor sections">
+        <a href="dashboard.html#overview" class="nav-item"><i data-lucide="layout-dashboard"></i><span class="nav-label">Dashboard</span></a>
         <a href="dashboard.html#my-books" class="nav-item"><i data-lucide="library"></i><span class="nav-label">My Books</span></a>
-        <a href="#" class="nav-item active" id="editor-nav-chapters"><i data-lucide="book-open"></i><span class="nav-label">Chapters</span></a>
-        <a href="dashboard.html#recent" class="nav-item"><i data-lucide="file-text"></i><span class="nav-label">Recent</span></a>
+        <a href="dashboard.html#recent" class="nav-item"><i data-lucide="file-text"></i><span class="nav-label">Recent Documents</span></a>
+        <a href="#" class="nav-item active" id="editor-nav-chapters" aria-current="page"><i data-lucide="book-open"></i><span class="nav-label">Chapters</span></a>
+        <a href="dashboard.html#templates" class="nav-item"><i data-lucide="layout-template"></i><span class="nav-label">Templates</span></a>
+        <a href="dashboard.html#assets" class="nav-item"><i data-lucide="image"></i><span class="nav-label">Asset Library</span></a>
+        <a href="dashboard.html#trash" class="nav-item"><i data-lucide="trash-2"></i><span class="nav-label">Recycle Bin</span></a>
         <a href="dashboard.html#settings" class="nav-item"><i data-lucide="settings"></i><span class="nav-label">Settings</span></a>
-        <a href="dashboard.html#help" class="nav-item"><i data-lucide="circle-help"></i><span class="nav-label">Help</span></a>
+        <a href="dashboard.html#help" class="nav-item"><i data-lucide="circle-help"></i><span class="nav-label">Help & Shortcuts</span></a>
       </nav>
       <div class="sidebar-footer">
         <div class="sidebar-user">
           <span class="sidebar-user-name" id="user-name">Writer</span>
           <span class="sidebar-user-email" id="user-email"></span>
         </div>
-        <button class="btn btn-secondary btn-full btn-with-icon" data-action="sign-out">
+        <button type="button" class="btn btn-primary btn-full btn-with-icon" id="editor-new-book-btn">
+          <i data-lucide="plus"></i><span class="btn-label">New Book</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-full btn-with-icon" data-action="sign-out">
           <i data-lucide="log-out"></i><span class="btn-label">Sign Out</span>
         </button>
       </div>
@@ -63,8 +69,10 @@
         </div>
       </div>
       <div class="topbar-center">
-        <div class="save-status" id="save-status">
-          <span class="status-dot"></span>
+        <div class="save-status status-saved" id="save-status" role="status" aria-live="polite">
+          <i data-lucide="circle-check" class="status-icon icon-saved" aria-hidden="true"></i>
+          <i data-lucide="loader-circle" class="status-icon icon-saving" aria-hidden="true" hidden></i>
+          <i data-lucide="circle-alert" class="status-icon icon-error" aria-hidden="true" hidden></i>
           <span class="status-text">Ready</span>
         </div>
       </div>
@@ -73,6 +81,7 @@
         <button class="topbar-btn btn-with-icon" id="redo-btn" title="Redo"><i data-lucide="redo-2"></i><span class="btn-label">Redo</span></button>
         <button class="topbar-btn btn-with-icon" id="search-btn" title="Search"><i data-lucide="search"></i><span class="btn-label">Search</span></button>
         <button class="topbar-btn btn-with-icon" id="preview-btn" title="Preview"><i data-lucide="eye"></i><span class="btn-label">Preview</span></button>
+        <button class="topbar-btn btn-with-icon" id="shortcuts-btn" title="Keyboard shortcuts"><i data-lucide="keyboard"></i><span class="btn-label">Shortcuts</span></button>
         <button class="topbar-btn btn-with-icon" id="zen-btn" title="Zen Mode"><i data-lucide="maximize-2"></i><span class="btn-label">Zen</span></button>
         <button class="topbar-btn btn-primary btn-with-icon" id="export-btn" title="Export"><i data-lucide="download"></i><span class="btn-label">Export</span></button>
       </div>
@@ -193,9 +202,10 @@
             <span>Target: <span id="target-words">85,000</span></span>
           </div>
           <div class="statusbar-right">
-            <span>100%</span>
+            <span class="writing-progress" role="progressbar" aria-label="Writing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="writing-progress"><span id="writing-progress-bar"></span></span>
+            <span id="progress-label">0%</span>
             <span class="statusbar-sep">|</span>
-            <span id="spell-status">Spelling: On</span>
+            <button type="button" class="statusbar-btn" id="spell-toggle-btn" aria-pressed="true"><i data-lucide="check" aria-hidden="true"></i> <span id="spell-status">Spelling: On</span></button>
             <span class="statusbar-sep">|</span>
             <span id="sync-status">Synced</span>
           </div>
@@ -313,37 +323,133 @@
     </div>
   </div>
 
-  <div id="preview-modal" class="modal" style="display: none;">
+  <div id="preview-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="preview-title" style="display: none;">
     <div class="modal-backdrop" data-close="preview-modal"></div>
     <div class="modal-content modal-wide">
       <div class="modal-header">
-        <h2>Preview</h2>
+        <h2 id="preview-title">Book Preview</h2>
         <button class="modal-close" data-close="preview-modal" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body">
+        <div class="preview-toolbar">
+          <span class="preview-meta" id="preview-meta">Loading preview...</span>
+          <div class="header-actions">
+            <button type="button" class="btn btn-secondary btn-with-icon" id="preview-print"><i data-lucide="printer" aria-hidden="true"></i> Print</button>
+            <button type="button" class="btn btn-primary btn-with-icon" id="preview-download"><i data-lucide="download" aria-hidden="true"></i> Download HTML</button>
+          </div>
+        </div>
         <article class="preview-book" id="preview-content"></article>
       </div>
     </div>
   </div>
 
-  <div id="export-modal" class="modal" style="display:none">
+  <div id="export-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="export-title" style="display:none">
     <div class="modal-backdrop" data-close="export-modal"></div>
     <div class="modal-content">
       <div class="modal-header">
-        <h2>Export</h2>
+        <h2 id="export-title">Export Book</h2>
         <button class="modal-close" data-close="export-modal" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:1rem">
         <div class="panel-list">
-          <button class="panel-item" data-export-format="html"><span class="panel-item-text"><span class="panel-item-name">HTML</span><span class="panel-item-desc">Web-ready single file</span></span></button>
-          <button class="panel-item" data-export-format="txt"><span class="panel-item-text"><span class="panel-item-name">Plain Text</span><span class="panel-item-desc">Extract body text</span></span></button>
-          <button class="panel-item" data-export-format="pdf"><span class="panel-item-text"><span class="panel-item-name">PDF</span><span class="panel-item-desc">Print-ready</span></span></button>
-          <button class="panel-item" data-export-format="docx"><span class="panel-item-text"><span class="panel-item-name">DOCX</span><span class="panel-item-desc">Microsoft Word</span></span></button>
-          <button class="panel-item" data-export-format="md"><span class="panel-item-text"><span class="panel-item-name">Markdown</span><span class="panel-item-desc">Simple .md file</span></span></button>
+          <button class="panel-item" data-export-format="html"><i data-lucide="file-code" aria-hidden="true"></i><span class="panel-item-text"><span class="panel-item-name">HTML</span><span class="panel-item-desc">Web-ready single file</span></span></button>
+          <button class="panel-item" data-export-format="txt"><i data-lucide="file-text" aria-hidden="true"></i><span class="panel-item-text"><span class="panel-item-name">Plain Text</span><span class="panel-item-desc">Extract body text</span></span></button>
+          <button class="panel-item" data-export-format="pdf"><i data-lucide="printer" aria-hidden="true"></i><span class="panel-item-text"><span class="panel-item-name">PDF</span><span class="panel-item-desc">Print-ready via your browser</span></span></button>
+          <button class="panel-item" data-export-format="docx"><i data-lucide="file-text" aria-hidden="true"></i><span class="panel-item-text"><span class="panel-item-name">DOCX</span><span class="panel-item-desc">Microsoft Word document</span></span></button>
+          <button class="panel-item" data-export-format="md"><i data-lucide="file-text" aria-hidden="true"></i><span class="panel-item-text"><span class="panel-item-name">Markdown</span><span class="panel-item-desc">Simple .md file</span></span></button>
+        </div>
+        <p class="inspector-hint">Your download starts as soon as you choose a format.</p>
+      </div>
+    </div>
+  </div>
+  <div id="rename-book-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="rename-book-title" style="display: none;">
+    <div class="modal-backdrop" data-close="rename-book-modal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="rename-book-title">Rename Book</h2>
+        <button type="button" class="modal-close" data-close="rename-book-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <form id="rename-book-form" novalidate>
+          <div class="form-status" role="alert" aria-live="polite" hidden>
+            <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+            <span data-status-text></span>
+          </div>
+          <div class="form-group" data-field="title">
+            <label for="rename-book-input">Book title</label>
+            <input type="text" id="rename-book-input" class="form-control" maxlength="200" required aria-describedby="rename-book-error">
+            <p class="field-error" id="rename-book-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary btn-with-icon" data-close="rename-book-modal"><i data-lucide="x"></i> Cancel</button>
+            <button type="submit" class="btn btn-primary btn-with-icon" data-submit-button>
+              <i data-lucide="save" class="btn-icon" aria-hidden="true"></i>
+              <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+              <span id="rename-book-label">Save title</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="chapter-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="chapter-modal-title" style="display: none;">
+    <div class="modal-backdrop" data-close="chapter-modal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="chapter-modal-title">Add Chapter</h2>
+        <button type="button" class="modal-close" data-close="chapter-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <form id="chapter-form" novalidate>
+          <div class="form-status" role="alert" aria-live="polite" hidden>
+            <i data-lucide="loader-circle" class="status-icon status-loading" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+            <i data-lucide="circle-check" class="status-icon status-success" aria-hidden="true" hidden></i>
+            <span data-status-text></span>
+          </div>
+          <div class="form-group" data-field="title">
+            <label for="chapter-title-input">Chapter title</label>
+            <input type="text" id="chapter-title-input" class="form-control" maxlength="200" required aria-describedby="chapter-title-error">
+            <p class="field-error" id="chapter-title-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary btn-with-icon" data-close="chapter-modal"><i data-lucide="x"></i> Cancel</button>
+            <button type="submit" class="btn btn-primary btn-with-icon" data-submit-button>
+              <i data-lucide="plus" class="btn-icon" aria-hidden="true"></i>
+              <i data-lucide="loader-circle" class="btn-icon btn-spinner" aria-hidden="true" hidden></i>
+              <span id="chapter-submit-label">Add Chapter</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="shortcuts-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" style="display: none;">
+    <div class="modal-backdrop" data-close="shortcuts-modal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="shortcuts-title">Keyboard Shortcuts</h2>
+        <button type="button" class="modal-close" data-close="shortcuts-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcut-list">
+          <div><kbd>Ctrl / Cmd + S</kbd><span>Save the current chapter</span></div>
+          <div><kbd>Ctrl / Cmd + F</kbd><span>Find in the chapter</span></div>
+          <div><kbd>Ctrl / Cmd + B</kbd><span>Bold</span></div>
+          <div><kbd>Ctrl / Cmd + I</kbd><span>Italic</span></div>
+          <div><kbd>Ctrl / Cmd + U</kbd><span>Underline</span></div>
+          <div><kbd>Ctrl / Cmd + Z</kbd><span>Undo</span></div>
+          <div><kbd>Esc</kbd><span>Close dialogs or exit Zen mode</span></div>
+          <div><kbd>Space</kbd><span>Focus the editor when nothing is selected</span></div>
         </div>
       </div>
     </div>
   </div>
+
   <script type="module" src="js/editor/editor-controller.js"></script>
 </body>
 </html>

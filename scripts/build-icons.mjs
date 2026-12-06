@@ -73,7 +73,18 @@ const NAMES = [
   'eye-off',
   'circle-alert',
   'circle-check',
-  'shield-check'
+  'shield-check',
+  'calendar-days',
+  'info',
+  'keyboard',
+  'rotate-ccw',
+  'send',
+  'ellipsis',
+  'copy',
+  'sliders-horizontal',
+  'list-checks',
+  'file-code',
+  'printer'
 ];
 
 const icons = {};

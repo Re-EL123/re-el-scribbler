@@ -5,7 +5,11 @@ import { serviceClient } from '../../lib/supabase.js';
 
 export default withApi(async (req, res) => {
   const projectId = req.query.projectId;
-  const { user, project, supabase } = await requireOwnedProject(req, projectId);
+  const body = req.method === 'PATCH' ? req.body || {} : {};
+  const trashAction = body.restore === true || req.query.permanent === 'true';
+  const { user, project, supabase } = await requireOwnedProject(req, projectId, {
+    includeDeleted: trashAction
+  });
 
   if (req.method === 'GET') {
     const [{ data: sections }, { data: documents }] = await Promise.all([
@@ -31,7 +35,15 @@ export default withApi(async (req, res) => {
   }
 
   if (req.method === 'PATCH') {
-    const body = req.body || {};
+    if (body.restore === true) {
+      const { error } = await supabase
+        .from('projects')
+        .update({ deleted_at: null })
+        .eq('id', project.id)
+        .eq('owner_id', user.id);
+      if (error) throw new ApiError(500, 'INTERNAL', error.message);
+      return ok(res, { project: { ...project, deleted_at: null } });
+    }
     const updates = {};
     if (typeof body.title === 'string' && body.title.trim()) updates.title = body.title.trim().slice(0, 200);
     if (typeof body.subtitle === 'string') updates.subtitle = body.subtitle.trim().slice(0, 200);
@@ -58,6 +70,21 @@ export default withApi(async (req, res) => {
   }
 
   if (req.method === 'DELETE') {
+    if (req.query.permanent === 'true') {
+      await Promise.all([
+        supabase.from('book_documents').delete().eq('project_id', project.id),
+        supabase.from('book_sections').delete().eq('project_id', project.id),
+        supabase.from('project_assets').delete().eq('project_id', project.id)
+      ]);
+      const { error: deleteError } = await supabase
+        .from('projects')
+        .delete()
+        .eq('id', project.id)
+        .eq('owner_id', user.id);
+      if (deleteError) throw new ApiError(500, 'INTERNAL', deleteError.message);
+      return ok(res, { deleted: true, permanent: true });
+    }
+
     const { error } = await supabase
       .from('projects')
       .update({ deleted_at: new Date().toISOString() })

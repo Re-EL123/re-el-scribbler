@@ -49,3 +49,10 @@
   background: var(--color-pale-sky-blue);
   border-color: var(--color-sky-blue);
 }
+
+.toolbar-btn[aria-pressed="true"],
+.toolbar-btn.active {
+  background: var(--color-deep-sky-blue);
+  border-color: var(--color-deep-sky-blue);
+  color: var(--color-white);
+}

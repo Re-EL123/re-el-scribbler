@@ -26,14 +26,35 @@ export default withApi(async (req, res) => {
       .order('position', { ascending: true })
   ]);
 
-  const orderedDocs = (documents || []).map((doc) => ({
-    id: doc.id,
-    section_id: doc.section_id,
-    title: doc.title,
-    revision: doc.revision,
-    word_count: doc.word_count,
-    html: (doc.content_json && doc.content_json.html) || ''
-  }));
+  const TYPE_ORDER = {
+    front_matter: 0,
+    chapter: 1,
+    part: 2,
+    appendix: 3,
+    back_matter: 4
+  };
+  const sectionById = new Map((sections || []).map((section) => [section.id, section]));
+  const orderedDocs = (documents || [])
+    .slice()
+    .sort((a, b) => {
+      const sa = sectionById.get(a.section_id);
+      const sb = sectionById.get(b.section_id);
+      const orderA = sa ? (TYPE_ORDER[sa.section_type] ?? 1) : 1;
+      const orderB = sb ? (TYPE_ORDER[sb.section_type] ?? 1) : 1;
+      if (orderA !== orderB) return orderA - orderB;
+      const posA = sa ? (sa.position || 0) : 1000 + (a.position || 0);
+      const posB = sb ? (sb.position || 0) : 1000 + (b.position || 0);
+      if (posA !== posB) return posA - posB;
+      return (a.position || 0) - (b.position || 0);
+    })
+    .map((doc) => ({
+      id: doc.id,
+      section_id: doc.section_id,
+      title: doc.title,
+      revision: doc.revision,
+      word_count: doc.word_count,
+      html: (doc.content_json && doc.content_json.html) || ''
+    }));
 
   if (req.method === 'POST') {
     await supabase

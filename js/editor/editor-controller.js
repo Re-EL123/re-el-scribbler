@@ -24,7 +24,8 @@ const state = {
   searchMatches: [],
   searchIndex: -1,
   savedRange: null,
-  previewHtml: ''
+  previewHtml: '',
+  draftSectionType: 'chapter'
 };
 
 const contentEl = () => document.getElementById('page-content');
@@ -243,29 +244,157 @@ function insertHtml(html) {
 
 /* ---------- Navigator ---------- */
 
-function renderNavigator() {
-  const chapterList = document.getElementById('chapter-list');
-  const docs = state.documents.slice().sort((a, b) => (a.position || 0) - (b.position || 0));
+const SECTION_GROUP = {
+  front_matter: 'front_matter',
+  chapter: 'chapter',
+  part: 'chapter',
+  appendix: 'back_matter',
+  back_matter: 'back_matter'
+};
 
-  if (docs.length === 0) {
-    chapterList.innerHTML = '<div class="chapter-item"><span class="chapter-name">No chapters yet</span></div>';
-    return;
+const GROUP_META = {
+  front_matter: { list: 'front-matter-list', icon: 'file-text', empty: 'No front matter yet' },
+  chapter: { list: 'chapter-list', icon: 'file-text', empty: 'No chapters yet' },
+  back_matter: { list: 'back-matter-list', icon: 'file-text', empty: 'No back matter yet' }
+};
+
+function sectionGroup(section) {
+  return SECTION_GROUP[section?.section_type] || 'chapter';
+}
+
+function renderNavItem(doc, section) {
+  const group = sectionGroup(section);
+  const key = section?.id || `doc-${doc.id}`;
+  const sectionId = section?.id || '';
+  const actions = [
+    `<button type="button" data-nav-action="rename" data-section="${escapeHtml(sectionId)}" data-doc="${escapeHtml(doc.id)}"><i data-lucide="pencil" aria-hidden="true"></i> Rename</button>`,
+    section
+      ? `<button type="button" data-nav-action="up" data-section="${escapeHtml(sectionId)}"><i data-lucide="arrow-up" aria-hidden="true"></i> Move up</button>
+         <button type="button" data-nav-action="down" data-section="${escapeHtml(sectionId)}"><i data-lucide="arrow-down" aria-hidden="true"></i> Move down</button>`
+      : '',
+    `<button type="button" class="danger" data-nav-action="delete" data-section="${escapeHtml(sectionId)}" data-doc="${escapeHtml(doc.id)}"><i data-lucide="trash-2" aria-hidden="true"></i> Delete</button>`
+  ].join('');
+  return `
+    <div class="chapter-item ${doc.id === state.activeDocId ? 'active' : ''}" data-doc-id="${escapeHtml(doc.id)}" data-section-id="${escapeHtml(sectionId)}" data-group="${group}">
+      <i data-lucide="${GROUP_META[group].icon}" aria-hidden="true"></i>
+      <span class="chapter-name">${escapeHtml(doc.title)}</span>
+      <button type="button" class="nav-item-menu" data-nav-menu="${escapeHtml(key)}" aria-label="Actions for ${escapeHtml(doc.title)}" aria-expanded="false"><i data-lucide="ellipsis" aria-hidden="true"></i></button>
+      <div class="navigator-menu" data-nav-menu-for="${escapeHtml(key)}" hidden>${actions}</div>
+    </div>
+  `;
+}
+
+function closeNavigatorMenus() {
+  document.querySelectorAll('[data-nav-menu-for]').forEach((menu) => { menu.hidden = true; });
+  document.querySelectorAll('[data-nav-menu]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
+}
+
+function moveSection(sectionId, direction) {
+  const section = state.sections.find((item) => item.id === sectionId);
+  if (!section) return;
+  const siblings = state.sections
+    .filter((item) => sectionGroup(item) === sectionGroup(section))
+    .sort((a, b) => (a.position || 0) - (b.position || 0));
+  const index = siblings.findIndex((item) => item.id === sectionId);
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= siblings.length) return;
+  const other = siblings[target];
+  const ownPosition = section.position || 0;
+  section.position = other.position || 0;
+  other.position = ownPosition;
+  Promise.all([
+    api(`/projects/${projectId}/structure`, { method: 'PATCH', body: { id: section.id, position: section.position } }),
+    api(`/projects/${projectId}/structure`, { method: 'PATCH', body: { id: other.id, position: other.position } })
+  ]).then(() => {
+    renderNavigator();
+    toast('Section moved.', 'success');
+  }).catch((err) => {
+    toast(err.message || 'Could not move the section', 'error');
+  });
+}
+
+function runNavAction(action, sectionId, docId) {
+  const section = state.sections.find((item) => item.id === sectionId);
+  const doc = state.documents.find((item) => item.id === docId);
+  if (action === 'rename') return openSectionModal(section, doc);
+  if (action === 'up') return moveSection(sectionId, -1);
+  if (action === 'down') return moveSection(sectionId, 1);
+  if (action === 'delete') {
+    askConfirm({
+      title: 'Delete this section?',
+      message: `“${doc?.title || 'This section'}” and its document will be removed from the book.`,
+      label: 'Delete Section',
+      onConfirm: async () => {
+        if (section) {
+          await api(`/projects/${projectId}/structure`, { method: 'DELETE', params: { id: section.id } });
+          state.sections = state.sections.filter((item) => item.id !== section.id);
+        }
+        if (doc) {
+          if (!section) {
+            await api(`/projects/${projectId}/documents`, { method: 'DELETE', params: { id: doc.id } });
+          }
+          state.documents = state.documents.filter((item) => item.id !== doc.id);
+        }
+        if (state.activeDocId === docId) {
+          state.activeDocId = null;
+          const next = state.documents.slice().sort((a, b) => (a.position || 0) - (b.position || 0))[0];
+          if (next) await selectDocument(next.id);
+          else contentEl().innerHTML = '<p>No chapters yet. Add one from the navigator.</p>';
+        }
+        renderNavigator();
+        toast('Section deleted.', 'success');
+      }
+    });
   }
+}
 
-  chapterList.innerHTML = docs
-    .map(
-      (doc) => `
-      <div class="chapter-item ${doc.id === state.activeDocId ? 'active' : ''}" data-doc-id="${doc.id}">
-        <i data-lucide="file-text"></i>
-        <span class="chapter-name">${escapeHtml(doc.title)}</span>
-      </div>`
-    )
-    .join('');
+function renderNavigator() {
+  const groups = {
+    front_matter: [],
+    chapter: [],
+    back_matter: []
+  };
+  const sections = state.sections.slice().sort((a, b) => (a.position || 0) - (b.position || 0));
+  sections.forEach((section) => {
+    const docs = state.documents
+      .filter((doc) => doc.section_id === section.id)
+      .sort((a, b) => (a.position || 0) - (b.position || 0));
+    docs.forEach((doc) => groups[sectionGroup(section)].push(renderNavItem(doc, section)));
+  });
+  state.documents
+    .filter((doc) => !sections.some((section) => section.id === doc.section_id))
+    .sort((a, b) => (a.position || 0) - (b.position || 0))
+    .forEach((doc) => groups.chapter.push(renderNavItem(doc, null)));
 
-  refreshIcons(chapterList);
-
-  chapterList.querySelectorAll('.chapter-item[data-doc-id]').forEach((item) => {
-    item.addEventListener('click', () => selectDocument(item.dataset.docId));
+  Object.entries(GROUP_META).forEach(([group, meta]) => {
+    const list = document.getElementById(meta.list);
+    if (!list) return;
+    list.innerHTML = groups[group].length
+      ? groups[group].join('')
+      : `<div class="navigator-empty">${meta.empty}</div>`;
+    refreshIcons(list);
+    list.querySelectorAll('.chapter-item[data-doc-id]').forEach((item) => {
+      item.addEventListener('click', () => selectDocument(item.dataset.docId));
+    });
+    list.querySelectorAll('[data-nav-menu]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const menu = list.querySelector(`[data-nav-menu-for="${button.dataset.navMenu}"]`);
+        const wasOpen = menu && !menu.hidden;
+        closeNavigatorMenus();
+        if (menu && !wasOpen) {
+          menu.hidden = false;
+          button.setAttribute('aria-expanded', 'true');
+        }
+      });
+    });
+    list.querySelectorAll('[data-nav-action]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        closeNavigatorMenus();
+        runNavAction(button.dataset.navAction, button.dataset.section, button.dataset.doc);
+      });
+    });
   });
 }
 
@@ -745,19 +874,30 @@ function wirePreview() {
 
 /* ---------- Structure / title / export ---------- */
 
+const SECTION_LABELS = {
+  front_matter: 'Front Matter',
+  chapter: 'Chapter',
+  back_matter: 'Back Matter'
+};
+
 function wireStructure() {
-  const open = () => {
-    const form = document.getElementById('chapter-form');
-    const input = document.getElementById('chapter-title-input');
-    input.value = `Chapter ${state.documents.length + 1}`;
-    setFieldError(form, 'title', []);
-    setFormStatus(form, '', null);
-    setButtonLoading(form.querySelector('[data-submit-button]'), false, document.getElementById('chapter-submit-label'), 'Adding...', 'Add Chapter');
-    openEditorModal('chapter-modal', '#chapter-title-input');
-    input.select();
-  };
-  document.getElementById('add-chapter').addEventListener('click', open);
-  document.getElementById('add-section').addEventListener('click', open);
+  document.querySelectorAll('[data-add-section]').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.draftSectionType = button.dataset.addSection || 'chapter';
+      const form = document.getElementById('chapter-form');
+      const input = document.getElementById('chapter-title-input');
+      const label = document.getElementById('chapter-submit-label');
+      const name = SECTION_LABELS[state.draftSectionType] || 'Chapter';
+      const count = state.sections.filter((item) => sectionGroup(item) === sectionGroup({ section_type: state.draftSectionType })).length + 1;
+      input.value = `${name} ${count}`;
+      setFieldError(form, 'title', []);
+      setFormStatus(form, '', null);
+      setButtonLoading(form.querySelector('[data-submit-button]'), false, label, 'Adding...', `Add ${name}`);
+      document.getElementById('chapter-modal-title').textContent = `Add ${name}`;
+      openEditorModal('chapter-modal', '#chapter-title-input');
+      input.select();
+    });
+  });
 }
 
 function wireChapterModal() {
@@ -777,28 +917,30 @@ function wireChapterModal() {
       return;
     }
     const title = input.value.trim();
-    setFormStatus(form, 'Adding chapter...', 'loading');
-    setButtonLoading(button, true, label, 'Adding...', 'Add Chapter');
+    const name = SECTION_LABELS[state.draftSectionType] || 'Chapter';
+    setFormStatus(form, `Adding ${name.toLowerCase()}...`, 'loading');
+    setButtonLoading(button, true, label, 'Adding...', `Add ${name}`);
     try {
       const { section } = await api(`/projects/${projectId}/structure`, {
         method: 'POST',
-        body: { title, section_type: 'chapter' }
+        body: { title, section_type: state.draftSectionType }
       });
       const { document: doc } = await api(`/projects/${projectId}/documents`, {
         method: 'POST',
         body: { title, section_id: section.id }
       });
+      if (!state.sections.some((item) => item.id === section.id)) state.sections.push(section);
       if (!state.documents.some((item) => item.id === doc.id)) state.documents.push(doc);
-      setFormStatus(form, 'Chapter added.', 'success');
-      toast('Chapter added.', 'success');
+      setFormStatus(form, `${name} added.`, 'success');
+      toast(`${name} added.`, 'success');
       renderNavigator();
       selectDocument(doc.id);
       window.setTimeout(() => closeEditorModal('chapter-modal'), 500);
     } catch (err) {
-      setFormStatus(form, err.message || 'Could not add the chapter', 'error');
-      toast(err.message || 'Could not add the chapter', 'error');
+      setFormStatus(form, err.message || `Could not add the ${name.toLowerCase()}`, 'error');
+      toast(err.message || `Could not add the ${name.toLowerCase()}`, 'error');
     } finally {
-      setButtonLoading(button, false, label, 'Adding...', 'Add Chapter');
+      setButtonLoading(button, false, label, 'Adding...', `Add ${name}`);
     }
   });
 }
@@ -1045,6 +1187,92 @@ function wireLinkModal() {
   });
 }
 
+function openSectionModal(section, doc) {
+  const form = document.getElementById('section-form');
+  const input = document.getElementById('section-title-input');
+  document.getElementById('section-edit-id').value = section?.id || '';
+  document.getElementById('section-edit-doc').value = doc?.id || '';
+  input.value = doc?.title || section?.title || '';
+  setFieldError(form, 'title', []);
+  setFormStatus(form, '', null);
+  setButtonLoading(form.querySelector('[data-submit-button]'), false, document.getElementById('section-save-label'), 'Saving...', 'Save title');
+  openEditorModal('section-modal', '#section-title-input');
+  input.select();
+}
+
+function wireSectionModal() {
+  const form = document.getElementById('section-form');
+  const input = document.getElementById('section-title-input');
+  const button = form.querySelector('[data-submit-button]');
+  const label = document.getElementById('section-save-label');
+
+  input.addEventListener('input', () => setFieldError(form, 'title', titleError(input.value)));
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errors = titleError(input.value);
+    setFieldError(form, 'title', errors);
+    if (errors.length) {
+      setFormStatus(form, errors[0], 'error');
+      input.focus();
+      return;
+    }
+    const title = input.value.trim();
+    const sectionId = document.getElementById('section-edit-id').value;
+    const docId = document.getElementById('section-edit-doc').value;
+    setFormStatus(form, 'Saving section...', 'loading');
+    setButtonLoading(button, true, label, 'Saving...', 'Save title');
+    try {
+      if (sectionId) {
+        const { section } = await api(`/projects/${projectId}/structure`, {
+          method: 'PATCH',
+          body: { id: sectionId, title }
+        });
+        const index = state.sections.findIndex((item) => item.id === sectionId);
+        if (index >= 0) state.sections[index] = { ...state.sections[index], ...section };
+      }
+      if (docId) {
+        const { document: doc } = await api(`/projects/${projectId}/documents`, {
+          method: 'PATCH',
+          body: { id: docId, title }
+        });
+        const index = state.documents.findIndex((item) => item.id === docId);
+        if (index >= 0) state.documents[index] = { ...state.documents[index], ...doc };
+        if (docId === state.activeDocId) document.getElementById('book-title').textContent = state.project.title;
+      }
+      setFormStatus(form, 'Section saved.', 'success');
+      toast('Section renamed.', 'success');
+      renderNavigator();
+      window.setTimeout(() => closeEditorModal('section-modal'), 500);
+    } catch (err) {
+      setFormStatus(form, err.message || 'Could not save the section', 'error');
+      toast(err.message || 'Could not save the section', 'error');
+    } finally {
+      setButtonLoading(button, false, label, 'Saving...', 'Save title');
+    }
+  });
+}
+
+function askConfirm({ title, message, label, onConfirm }) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-message').textContent = message;
+  const button = document.getElementById('confirm-action-btn');
+  button.textContent = label;
+  button.disabled = false;
+  openEditorModal('confirm-modal', '#confirm-action-btn');
+  button.onclick = async () => {
+    button.disabled = true;
+    button.textContent = 'Working...';
+    try {
+      await onConfirm();
+      closeEditorModal('confirm-modal');
+    } catch (err) {
+      toast(err.message || 'That action failed', 'error');
+      button.disabled = false;
+      button.textContent = label;
+    }
+  };
+}
+
 function wireSpellcheck() {
   const button = document.getElementById('spell-toggle-btn');
   const label = document.getElementById('spell-status');
@@ -1112,6 +1340,7 @@ async function init() {
   wireInspector();
   wireStructure();
   wireChapterModal();
+  wireSectionModal();
   wireTitle();
   wireLinkModal();
   wireSpellcheck();
@@ -1122,6 +1351,7 @@ async function init() {
   try { initFindReplace(document.getElementById('search-bar'), document.getElementById('search-input'), document.getElementById('search-prev'), document.getElementById('search-next'), document.getElementById('search-close')); } catch(e) {}
   wireEditingBehaviour();
   wireEditorNav();
+  document.addEventListener('click', closeNavigatorMenus);
   wireZen();
   editorModalClose();
   renderNavigator();

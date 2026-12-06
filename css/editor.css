@@ -167,10 +167,44 @@
 }
 
 .section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-weight: 700;
   font-size: 0.875rem;
   color: var(--color-black);
   padding: 0.5rem 0;
+}
+
+.navigator-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--color-light-grey);
+  border-radius: var(--radius-sm);
+  background: var(--color-white);
+  color: var(--color-slate-grey);
+  cursor: pointer;
+}
+
+.navigator-add:hover {
+  border-color: var(--color-sky-blue);
+  color: var(--color-deep-sky-blue);
+}
+
+.navigator-add .lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.navigator-empty {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-slate-grey);
+  font-style: italic;
 }
 
 .chapter-list {
@@ -181,6 +215,7 @@
 }
 
 .chapter-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -207,6 +242,86 @@
   background: var(--color-sky-blue);
   color: var(--color-white);
   font-weight: 600;
+}
+
+.nav-item-menu {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-slate-grey);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.chapter-item:hover .nav-item-menu,
+.nav-item-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.nav-item-menu:hover,
+.chapter-item.active .nav-item-menu {
+  color: inherit;
+}
+
+.nav-item-menu .lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.navigator-menu {
+  position: absolute;
+  top: 100%;
+  right: 0.25rem;
+  z-index: 30;
+  min-width: 160px;
+  padding: 0.35rem;
+  border: 1px solid var(--color-light-grey);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+  box-shadow: var(--shadow-lg);
+}
+
+.navigator-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-charcoal);
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.navigator-menu button:hover {
+  background: var(--color-pale-sky-blue);
+}
+
+.navigator-menu button.danger {
+  color: #c0392b;
+}
+
+.navigator-menu .lucide {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.settings-note {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-slate-grey);
 }
 
 .add-section-btn {

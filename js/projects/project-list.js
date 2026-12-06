@@ -1,3 +1,4 @@
+import { CONFIG } from '../config.js';
 import { api, ApiError } from '../core/api.js';
 import { requireAuth, wireSignOut, currentUser } from '../core/guard.js';
 import { signOut, setDisplayName, getSessionExpiry } from '../auth/auth-service.js';
@@ -650,8 +651,20 @@ async function loadRecentDocs() {
   renderSkeletons(list);
   if (countEl) countEl.textContent = 'Loading recent documents...';
   try {
-    const data = await api('/recent');
-    state.recentDocs = data.documents || [];
+    if (CONFIG.FEATURES.recent) {
+      const data = await api('/recent');
+      state.recentDocs = data.documents || [];
+    } else {
+      const data = await api('/projects');
+      const projects = data.projects || [];
+      const results = await Promise.allSettled(projects.map((project) => api(`/projects/${project.id}/documents`)));
+      state.recentDocs = results
+        .flatMap((result, index) => result.status === 'fulfilled'
+          ? (result.value.documents || []).map((doc) => ({ ...doc, project_title: projects[index].title }))
+          : [])
+        .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))
+        .slice(0, 50);
+    }
     renderRecentDocs();
   } catch (err) {
     // Fallback for deployments that do not have /api/recent yet: build the
@@ -1267,6 +1280,11 @@ async function loadProfile() {
   if (state.profileLoaded) return;
   state.profileLoaded = true;
   const form = document.getElementById('profile-form');
+  if (!CONFIG.FEATURES.profile) {
+    const user = currentUser() || {};
+    fillProfile({ display_name: user.display_name || 'Writer', email: user.email || '' });
+    return;
+  }
   try {
     const data = await api('/profile');
     fillProfile(data.profile);
@@ -1298,6 +1316,10 @@ function wireProfile() {
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!CONFIG.FEATURES.profile) {
+      setFormStatus(form, 'Profile editing will be available after the next deployment.', 'error');
+      return;
+    }
     const name = input.value.trim();
     const errors = validateDisplayName(name).errors;
     setFieldError(form, 'display_name', errors);

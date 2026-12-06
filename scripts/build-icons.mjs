@@ -97,7 +97,9 @@ const NAMES = [
   'scissors',
   'clipboard',
   'case-upper',
-  'case-lower'
+  'case-lower',
+  'arrow-up',
+  'arrow-down'
 ];
 
 const icons = {};

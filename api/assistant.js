@@ -84,6 +84,69 @@ async function routerChat(token, model, messages) {
   return message;
 }
 
+function openRouterToken() {
+  return process.env.OPENROUTER_API_KEY || process.env.OR_API_KEY || '';
+}
+
+async function openRouterChat(token, model, messages) {
+  let response;
+  try {
+    response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'HTTP-Referer': process.env.PUBLIC_APP_URL || 'https://scribbler.re-el.co.za',
+        'X-Title': 'Re-EL Scribbler'
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        max_tokens: 800,
+        temperature: 0.7
+      })
+    });
+  } catch (err) {
+    throw new ApiError(502, 'AI_PROVIDER_ERROR', `OpenRouter unreachable: ${err?.message || err}`);
+  }
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new ApiError(502, 'AI_PROVIDER_ERROR', `OpenRouter error: ${response.status} ${detail.slice(0, 200)}`);
+  }
+  const data = await response.json().catch(() => null);
+  const message = data?.choices?.[0]?.message?.content?.trim();
+  if (!message) throw new ApiError(502, 'AI_PROVIDER_ERROR', 'OpenRouter returned no message');
+  return message;
+}
+
+async function callOpenRouter(prompt, context) {
+  const token = openRouterToken();
+  // openrouter/free picks a free model and falls back only to other free models.
+  const model = process.env.OPENROUTER_MODEL || 'openrouter/free';
+  const fallbackModel = process.env.OPENROUTER_FALLBACK_MODEL || 'openrouter/free';
+  const userContent = context ? `${prompt}\n\n---\nContext:\n${context}` : prompt;
+  const messages = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: userContent }
+  ];
+  try {
+    return { message: await openRouterChat(token, model, messages), model };
+  } catch (err) {
+    if (model !== fallbackModel) {
+      try {
+        return { message: await openRouterChat(token, fallbackModel, messages), model: fallbackModel };
+      } catch (fallbackError) {
+        throw new ApiError(
+          502,
+          'AI_PROVIDER_ERROR',
+          `${err?.message || err}; fallback failed: ${fallbackError?.message || fallbackError}`
+        );
+      }
+    }
+    throw err;
+  }
+}
+
 async function callHuggingFace(prompt, context) {
   const token = huggingFaceToken();
   const model = process.env.HF_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash';
@@ -130,6 +193,10 @@ export default withApi(async (req, res) => {
   const context = body.context ? String(body.context).slice(0, 12000) : '';
   const provider = (process.env.AI_PROVIDER || 'openai').toLowerCase();
 
+  if ((provider === 'openrouter' || provider === 'or') && openRouterToken()) {
+    const result = await callOpenRouter(prompt.slice(0, 4000), context);
+    return ok(res, { ...result, provider: 'openrouter' });
+  }
   if ((provider === 'huggingface' || provider === 'hf') && huggingFaceToken()) {
     const result = await callHuggingFace(prompt.slice(0, 4000), context);
     return ok(res, { ...result, provider: 'huggingface' });
@@ -146,6 +213,6 @@ export default withApi(async (req, res) => {
   throw new ApiError(
     503,
     'AI_NOT_CONFIGURED',
-    'The writing assistant is not configured yet. Set AI_PROVIDER and an API key (OPENAI_API_KEY, ANTHROPIC_API_KEY, or HF_TOKEN).'
+    'The writing assistant is not configured yet. Set AI_PROVIDER and an API key (OPENAI_API_KEY, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, or HF_TOKEN).'
   );
 });

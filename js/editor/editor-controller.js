@@ -275,7 +275,7 @@ function renderNavItem(doc, section) {
     `<button type="button" class="danger" data-nav-action="delete" data-section="${escapeHtml(sectionId)}" data-doc="${escapeHtml(doc.id)}"><i data-lucide="trash-2" aria-hidden="true"></i> Delete</button>`
   ].join('');
   return `
-    <div class="chapter-item ${doc.id === state.activeDocId ? 'active' : ''}" data-doc-id="${escapeHtml(doc.id)}" data-section-id="${escapeHtml(sectionId)}" data-group="${group}">
+    <div class="chapter-item ${doc.id === state.activeDocId ? 'active' : ''}" data-doc-id="${escapeHtml(doc.id)}" data-section-id="${escapeHtml(sectionId)}" data-group="${group}" draggable="${section ? 'true' : 'false'}">
       <i data-lucide="${GROUP_META[group].icon}" aria-hidden="true"></i>
       <span class="chapter-name">${escapeHtml(doc.title)}</span>
       <button type="button" class="nav-item-menu" data-nav-menu="${escapeHtml(key)}" aria-label="Actions for ${escapeHtml(doc.title)}" aria-expanded="false"><i data-lucide="ellipsis" aria-hidden="true"></i></button>
@@ -348,6 +348,100 @@ function runNavAction(action, sectionId, docId) {
   }
 }
 
+const GROUP_SECTION_TYPE = {
+  front_matter: 'front_matter',
+  chapter: 'chapter',
+  back_matter: 'back_matter'
+};
+
+async function persistGroupOrder(group) {
+  const siblings = state.sections
+    .filter((item) => sectionGroup(item) === group)
+    .sort((a, b) => (a.position || 0) - (b.position || 0));
+  try {
+    await Promise.all(siblings.map((section) =>
+      api(`/projects/${projectId}/structure`, {
+        method: 'PATCH',
+        body: { id: section.id, position: section.position, section_type: section.section_type }
+      })
+    ));
+  } catch (err) {
+    toast(err.message || 'Could not save the new order', 'error');
+  }
+}
+
+function reorderSection(sectionId, dropGroup, beforeSectionId) {
+  const original = state.sections.find((item) => item.id === sectionId);
+  if (!original) return;
+  if (beforeSectionId === sectionId) beforeSectionId = null;
+  const wasGroup = sectionGroup(original);
+  const moved = { ...original, section_type: wasGroup === dropGroup ? original.section_type : GROUP_SECTION_TYPE[dropGroup] };
+
+  state.sections = state.sections.filter((item) => item.id !== sectionId);
+  const siblings = state.sections
+    .filter((item) => sectionGroup(item) === dropGroup)
+    .sort((a, b) => (a.position || 0) - (b.position || 0));
+  let insertIndex = beforeSectionId ? siblings.findIndex((item) => item.id === beforeSectionId) : -1;
+  if (insertIndex < 0) insertIndex = siblings.length;
+  siblings.splice(insertIndex, 0, moved);
+  siblings.forEach((item, index) => { item.position = index; });
+  state.sections.push(moved);
+
+  renderNavigator();
+  persistGroupOrder(dropGroup);
+  if (wasGroup !== dropGroup) persistGroupOrder(wasGroup);
+}
+
+let draggedSectionId = null;
+
+function wireDragAndDrop(list, group) {
+  list._dndAbort?.abort();
+  const controller = new AbortController();
+  list._dndAbort = controller;
+  const { signal } = controller;
+  list.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    list.classList.add('drop-target');
+    const item = event.target.closest('.chapter-item[draggable="true"]');
+    list.querySelectorAll('.drop-before').forEach((el) => el.classList.remove('drop-before'));
+    if (item && item.dataset.sectionId) item.classList.add('drop-before');
+  }, { signal });
+  list.addEventListener('dragleave', (event) => {
+    if (!list.contains(event.relatedTarget)) list.classList.remove('drop-target');
+    list.querySelectorAll('.drop-before').forEach((el) => el.classList.remove('drop-before'));
+  }, { signal });
+  list.addEventListener('drop', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    list.classList.remove('drop-target');
+    list.querySelectorAll('.drop-before').forEach((el) => el.classList.remove('drop-before'));
+    const sectionId = event.dataTransfer.getData('text/plain') || draggedSectionId;
+    const target = event.target.closest('.chapter-item[data-section-id]');
+    const beforeSectionId = target?.dataset.sectionId && target.dataset.sectionId !== sectionId ? target.dataset.sectionId : null;
+    if (sectionId) reorderSection(sectionId, group, beforeSectionId);
+    draggedSectionId = null;
+  }, { signal });
+
+  list.querySelectorAll('.chapter-item[draggable="true"][data-section-id]').forEach((item) => {
+    item.addEventListener('dragstart', (event) => {
+      draggedSectionId = item.dataset.sectionId;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', item.dataset.sectionId);
+      item.classList.add('dragging');
+    });
+    item.addEventListener('dragend', () => {
+      item.classList.remove('dragging');
+      document.querySelectorAll('.drop-before').forEach((el) => el.classList.remove('drop-before'));
+      document.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
+      draggedSectionId = null;
+    });
+    item.addEventListener('mousedown', (event) => {
+      if (event.target.closest('button')) event.preventDefault();
+    });
+  });
+}
+
 function renderNavigator() {
   const groups = {
     front_matter: [],
@@ -369,6 +463,7 @@ function renderNavigator() {
   Object.entries(GROUP_META).forEach(([group, meta]) => {
     const list = document.getElementById(meta.list);
     if (!list) return;
+    list.dataset.dropGroup = group;
     list.innerHTML = groups[group].length
       ? groups[group].join('')
       : `<div class="navigator-empty">${meta.empty}</div>`;
@@ -395,6 +490,7 @@ function renderNavigator() {
         runNavAction(button.dataset.navAction, button.dataset.section, button.dataset.doc);
       });
     });
+    wireDragAndDrop(list, group);
   });
 }
 

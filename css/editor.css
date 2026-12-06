@@ -238,6 +238,30 @@
   background: var(--color-pale-sky-blue);
 }
 
+.chapter-item[draggable="true"] {
+  cursor: grab;
+}
+
+.chapter-item[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.chapter-item.dragging {
+  opacity: 0.45;
+}
+
+.chapter-item.drop-before {
+  box-shadow: 0 -2px 0 0 var(--color-deep-sky-blue) inset;
+  border-top: 2px solid var(--color-deep-sky-blue);
+}
+
+.chapter-list.drop-target {
+  outline: 1.5px dashed var(--color-sky-blue);
+  outline-offset: 2px;
+  border-radius: var(--radius-md);
+  min-height: 34px;
+}
+
 .chapter-item.active {
   background: var(--color-sky-blue);
   color: var(--color-white);

@@ -6,6 +6,9 @@
   <title>Editor - Re-EL Scribbler</title>
   <link rel="preconnect" href="https://re-el-scribbler.vercel.app" crossorigin>
   <link rel="dns-prefetch" href="https://ptqinzavcrvnhqexkxik.supabase.co">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Lora:wght@400;600;700&family=Merriweather:wght@400;700&family=Roboto+Slab:wght@400;700&family=Source+Serif+4:wght@400;600;700&family=Work+Sans:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/reset.css">
   <link rel="stylesheet" href="css/layout.css">
@@ -124,7 +127,7 @@
       <section class="canvas-area">
         <div class="formatting-toolbar">
           <div class="toolbar-group">
-            <select id="font-family" class="toolbar-select">
+            <select id="font-family" class="toolbar-select" aria-label="Font family">
               <option value="Inter">Inter</option>
               <option value="Georgia">Georgia</option>
               <option value="Times New Roman">Times New Roman</option>
@@ -133,6 +136,16 @@
               <option value="Garamond">Garamond</option>
               <option value="Open Sans">Open Sans</option>
               <option value="Lato">Lato</option>
+              <option value="Lora">Lora</option>
+              <option value="Merriweather">Merriweather</option>
+              <option value="Roboto Slab">Roboto Slab</option>
+              <option value="Source Serif 4">Source Serif 4</option>
+              <option value="Work Sans">Work Sans</option>
+              <option value="Courier New">Courier New</option>
+              <option value="Verdana">Verdana</option>
+              <option value="Palatino Linotype">Palatino Linotype</option>
+              <option value="Trebuchet MS">Trebuchet MS</option>
+              <option value="Book Antiqua">Book Antiqua</option>
             </select>
             <select id="font-size" class="toolbar-select">
               <option value="10">10</option>
@@ -151,6 +164,31 @@
             <button class="toolbar-btn" id="bold-btn" title="Bold"><i data-lucide="bold"></i></button>
             <button class="toolbar-btn" id="italic-btn" title="Italic"><i data-lucide="italic"></i></button>
             <button class="toolbar-btn" id="underline-btn" title="Underline"><i data-lucide="underline"></i></button>
+          </div>
+          <div class="toolbar-divider"></div>
+          <div class="toolbar-group">
+            <button class="toolbar-btn" id="strike-btn" title="Strikethrough"><i data-lucide="strikethrough"></i></button>
+            <button class="toolbar-btn" id="code-btn" title="Inline code"><i data-lucide="code"></i></button>
+            <button class="toolbar-btn" id="sub-btn" title="Subscript"><i data-lucide="subscript"></i></button>
+            <button class="toolbar-btn" id="sup-btn" title="Superscript"><i data-lucide="superscript"></i></button>
+            <button class="toolbar-btn" id="link-btn" title="Insert link (Ctrl+K)"><i data-lucide="link"></i></button>
+          </div>
+          <div class="toolbar-divider"></div>
+          <div class="toolbar-group">
+            <label class="toolbar-btn toolbar-color-btn" title="Text colour">
+              <i data-lucide="palette"></i>
+              <input type="color" id="toolbar-text-color" value="#111827" aria-label="Text colour">
+            </label>
+            <label class="toolbar-btn toolbar-color-btn" title="Highlight colour">
+              <i data-lucide="highlighter"></i>
+              <input type="color" id="toolbar-highlight-color" value="#fef08a" aria-label="Highlight colour">
+            </label>
+            <button class="toolbar-btn" id="clear-format-btn" title="Clear formatting"><i data-lucide="remove-formatting"></i></button>
+          </div>
+          <div class="toolbar-divider"></div>
+          <div class="toolbar-group">
+            <button class="toolbar-btn" id="outdent-btn" title="Decrease indent"><i data-lucide="indent-decrease"></i></button>
+            <button class="toolbar-btn" id="indent-btn" title="Increase indent"><i data-lucide="indent-increase"></i></button>
           </div>
           <div class="toolbar-divider"></div>
           <div class="toolbar-group">
@@ -259,6 +297,18 @@
               <option value="Arial">Arial</option>
               <option value="Helvetica">Helvetica</option>
               <option value="Garamond">Garamond</option>
+              <option value="Open Sans">Open Sans</option>
+              <option value="Lato">Lato</option>
+              <option value="Lora">Lora</option>
+              <option value="Merriweather">Merriweather</option>
+              <option value="Roboto Slab">Roboto Slab</option>
+              <option value="Source Serif 4">Source Serif 4</option>
+              <option value="Work Sans">Work Sans</option>
+              <option value="Courier New">Courier New</option>
+              <option value="Verdana">Verdana</option>
+              <option value="Palatino Linotype">Palatino Linotype</option>
+              <option value="Trebuchet MS">Trebuchet MS</option>
+              <option value="Book Antiqua">Book Antiqua</option>
             </select>
           </div>
           <div class="form-group">
@@ -443,9 +493,42 @@
           <div><kbd>Ctrl / Cmd + I</kbd><span>Italic</span></div>
           <div><kbd>Ctrl / Cmd + U</kbd><span>Underline</span></div>
           <div><kbd>Ctrl / Cmd + Z</kbd><span>Undo</span></div>
+          <div><kbd>Ctrl / Cmd + K</kbd><span>Insert a link</span></div>
+          <div><kbd>Ctrl / Cmd + Shift + X</kbd><span>Strikethrough</span></div>
           <div><kbd>Esc</kbd><span>Close dialogs or exit Zen mode</span></div>
           <div><kbd>Space</kbd><span>Focus the editor when nothing is selected</span></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="link-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="link-modal-title" style="display: none;">
+    <div class="modal-backdrop" data-close="link-modal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="link-modal-title">Insert Link</h2>
+        <button type="button" class="modal-close" data-close="link-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <form id="link-form" novalidate>
+          <div class="form-status" role="alert" aria-live="polite" hidden>
+            <i data-lucide="circle-alert" class="status-icon status-error" aria-hidden="true" hidden></i>
+            <span data-status-text></span>
+          </div>
+          <div class="form-group" data-field="url">
+            <label for="link-url">URL</label>
+            <input type="url" id="link-url" class="form-control" placeholder="https://example.com" aria-describedby="link-url-error">
+            <p class="field-error" id="link-url-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+          </div>
+          <div class="form-group" data-field="text">
+            <label for="link-text">Link text</label>
+            <input type="text" id="link-text" class="form-control" maxlength="200" placeholder="Leave blank to use the URL">
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary btn-with-icon" data-close="link-modal"><i data-lucide="x"></i> Cancel</button>
+            <button type="submit" class="btn btn-primary btn-with-icon" data-submit-button><i data-lucide="link" aria-hidden="true"></i> Insert Link</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

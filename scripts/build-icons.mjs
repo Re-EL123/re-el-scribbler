@@ -84,7 +84,20 @@ const NAMES = [
   'sliders-horizontal',
   'list-checks',
   'file-code',
-  'printer'
+  'printer',
+  'strikethrough',
+  'link',
+  'code',
+  'subscript',
+  'superscript',
+  'remove-formatting',
+  'indent-increase',
+  'indent-decrease',
+  'eraser',
+  'scissors',
+  'clipboard',
+  'case-upper',
+  'case-lower'
 ];
 
 const icons = {};

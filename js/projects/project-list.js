@@ -646,18 +646,33 @@ async function loadRecentDocs() {
     state.recentDocs = data.documents || [];
     renderRecentDocs();
   } catch (err) {
-    const message = err?.message || 'Could not load recent documents';
-    renderEmpty(list, {
-      icon: 'circle-alert',
-      title: message,
-      message: 'Check your connection and try again.',
-      actionLabel: 'Try Again',
-      actionIcon: 'rotate-ccw',
-      retry: true,
-      retryAction: 'recent'
-    });
-    if (countEl) countEl.textContent = '';
-    toast(message, 'error');
+    // Fallback for deployments that do not have /api/recent yet: build the
+    // list from each project's documents endpoint, which has always existed.
+    try {
+      const data = await api('/projects');
+      const projects = data.projects || [];
+      const results = await Promise.allSettled(projects.map((project) => api(`/projects/${project.id}/documents`)));
+      state.recentDocs = results
+        .flatMap((result, index) => result.status === 'fulfilled'
+          ? (result.value.documents || []).map((doc) => ({ ...doc, project_title: projects[index].title }))
+          : [])
+        .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))
+        .slice(0, 50);
+      renderRecentDocs();
+    } catch (fallbackError) {
+      const message = err?.message || 'Could not load recent documents';
+      renderEmpty(list, {
+        icon: 'circle-alert',
+        title: message,
+        message: 'Check your connection and try again.',
+        actionLabel: 'Try Again',
+        actionIcon: 'rotate-ccw',
+        retry: true,
+        retryAction: 'recent'
+      });
+      if (countEl) countEl.textContent = '';
+      toast(message, 'error');
+    }
   } finally {
     state.recentLoading = false;
   }
@@ -1072,18 +1087,21 @@ async function loadTrash() {
     state.trashProjects = data.projects || [];
     renderTrash();
   } catch (err) {
+    const unavailable = err?.status === 404;
     const message = err?.message || 'Could not load the recycle bin';
     renderEmpty(list, {
-      icon: 'circle-alert',
-      title: message,
-      message: 'Check your connection and try again.',
-      actionLabel: 'Try Again',
+      icon: unavailable ? 'trash-2' : 'circle-alert',
+      title: unavailable ? 'Recycle bin unavailable' : message,
+      message: unavailable
+        ? 'The deployed API does not support deleted books yet.'
+        : 'Check your connection and try again.',
+      actionLabel: unavailable ? '' : 'Try Again',
       actionIcon: 'rotate-ccw',
-      retry: true,
+      retry: !unavailable,
       retryAction: 'trash'
     });
     if (countEl) countEl.textContent = '';
-    toast(message, 'error');
+    if (!unavailable) toast(message, 'error');
   } finally {
     state.trashLoading = false;
   }
@@ -1247,7 +1265,7 @@ async function loadProfile() {
   } catch (err) {
     const user = currentUser() || {};
     fillProfile({ display_name: user.display_name || 'Writer', email: user.email || '' });
-    setFormStatus(form, 'Showing local profile. Save to sync your name.', 'error');
+    setFormStatus(form, 'Profile editing needs the latest API deployment.', 'error');
   }
 }
 

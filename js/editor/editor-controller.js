@@ -164,7 +164,32 @@ function restoreSelection() {
 function exec(command, value) {
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
+  const styledCommands = ['foreColor', 'hiliteColor', 'fontName'];
+  try {
+    document.execCommand('styleWithCSS', false, styledCommands.includes(command));
+  } catch {
+    /* not supported everywhere */
+  }
   document.execCommand(command, false, value);
+  rememberSelection();
+  markUnsaved();
+}
+
+function selectedText() {
+  const selection = window.getSelection();
+  return selection && selection.rangeCount ? selection.toString() : '';
+}
+
+function wrapSelection(tag) {
+  const text = selectedText().trim();
+  if (!text) {
+    toast('Select some text first.', 'warning');
+    return;
+  }
+  const markup = `<${tag}>${escapeHtml(text)}</${tag}>`;
+  contentEl().focus();
+  if (!selectionInEditor()) restoreSelection();
+  document.execCommand('insertHTML', false, markup);
   rememberSelection();
   markUnsaved();
 }
@@ -329,12 +354,29 @@ function wireToolbar() {
   document.getElementById('align-justify').addEventListener('click', () => exec('justifyFull'));
   document.getElementById('bullets').addEventListener('click', () => exec('insertUnorderedList'));
   document.getElementById('numbers').addEventListener('click', () => exec('insertOrderedList'));
+  document.getElementById('strike-btn').addEventListener('click', () => exec('strikeThrough'));
+  document.getElementById('code-btn').addEventListener('click', () => wrapSelection('code'));
+  document.getElementById('sub-btn').addEventListener('click', () => exec('subscript'));
+  document.getElementById('sup-btn').addEventListener('click', () => exec('superscript'));
+  document.getElementById('link-btn').addEventListener('click', openLinkModal);
+  document.getElementById('clear-format-btn').addEventListener('click', () => exec('removeFormat'));
+  document.getElementById('outdent-btn').addEventListener('click', () => exec('outdent'));
+  document.getElementById('indent-btn').addEventListener('click', () => exec('indent'));
+
+  document.getElementById('toolbar-text-color').addEventListener('change', (event) => {
+    exec('foreColor', event.target.value);
+  });
+  document.getElementById('toolbar-highlight-color').addEventListener('change', (event) => {
+    exec('hiliteColor', event.target.value);
+  });
+
   document.getElementById('undo-btn').addEventListener('click', () => exec('undo'));
   document.getElementById('redo-btn').addEventListener('click', () => exec('redo'));
 
   document.getElementById('font-family').addEventListener('change', (e) => {
     exec('fontName', e.target.value);
-    e.target.selectedIndex = 0;
+    const inspectorFont = document.getElementById('text-font');
+    if (inspectorFont) inspectorFont.value = e.target.value;
   });
   document.getElementById('font-size').addEventListener('change', (e) => {
     applyFontSize(e.target.value);
@@ -363,6 +405,9 @@ function wireToolbar() {
     'bold-btn': 'bold',
     'italic-btn': 'italic',
     'underline-btn': 'underline',
+    'strike-btn': 'strikeThrough',
+    'sub-btn': 'subscript',
+    'sup-btn': 'superscript',
     'align-left': 'justifyLeft',
     'align-center': 'justifyCenter',
     'align-right': 'justifyRight',
@@ -401,7 +446,11 @@ function wireInspector() {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  document.getElementById('text-font').addEventListener('change', (e) => exec('fontName', e.target.value));
+  document.getElementById('text-font').addEventListener('change', (e) => {
+    exec('fontName', e.target.value);
+    const toolbarFont = document.getElementById('font-family');
+    if (toolbarFont) toolbarFont.value = e.target.value;
+  });
   document.getElementById('text-size').addEventListener('change', (e) => applyFontSize(e.target.value));
   document.getElementById('text-color').addEventListener('input', (e) => exec('foreColor', e.target.value));
   document.getElementById('text-lineheight').addEventListener('input', (e) => applyLineHeight(e.target.value));
@@ -879,6 +928,14 @@ function wireEditingBehaviour() {
       if (document.getElementById('search-bar').style.display === 'none') toggleSearch();
       else document.getElementById('search-input').focus();
     }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openLinkModal();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'x') {
+      e.preventDefault();
+      exec('strikeThrough');
+    }
   });
 
   window.addEventListener('beforeunload', (event) => {
@@ -886,6 +943,52 @@ function wireEditingBehaviour() {
       event.preventDefault();
       event.returnValue = '';
     }
+  });
+}
+
+function openLinkModal() {
+  const form = document.getElementById('link-form');
+  const url = document.getElementById('link-url');
+  const text = document.getElementById('link-text');
+  url.value = '';
+  text.value = selectedText().trim().slice(0, 200);
+  setFieldError(form, 'url', []);
+  setFormStatus(form, '', null);
+  openEditorModal('link-modal', '#link-url');
+}
+
+function wireLinkModal() {
+  const form = document.getElementById('link-form');
+  const url = document.getElementById('link-url');
+  const text = document.getElementById('link-text');
+  const validate = () => {
+    const value = url.value.trim();
+    if (!value) return ['A URL is required.'];
+    if (!/^https?:\/\/\S+$/i.test(value) && !/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(value)) {
+      return ['Enter a valid http(s) or mailto URL.'];
+    }
+    return [];
+  };
+
+  url.addEventListener('input', () => {
+    if (url.getAttribute('aria-invalid') === 'true') {
+      setFieldError(form, 'url', []);
+      url.removeAttribute('aria-invalid');
+    }
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = validate();
+    setFieldError(form, 'url', errors);
+    if (errors.length) {
+      url.focus();
+      return;
+    }
+    const href = url.value.trim();
+    const label = text.value.trim() || href;
+    insertHtml(`<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`);
+    closeEditorModal('link-modal');
+    toast('Link inserted.', 'success');
   });
 }
 
@@ -956,6 +1059,7 @@ async function init() {
   wireStructure();
   wireChapterModal();
   wireTitle();
+  wireLinkModal();
   wireSpellcheck();
   wireEditorExtras();
   wireExport();

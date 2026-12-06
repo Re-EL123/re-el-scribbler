@@ -58,6 +58,32 @@ function huggingFaceToken() {
   return process.env.HF_TOKEN || process.env.HUGGINGFACE_API_TOKEN || process.env.HF_API_TOKEN || '';
 }
 
+async function routerChat(token, model, messages) {
+  let router;
+  try {
+    router = await fetch('https://router.huggingface.co/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        model,
+        messages,
+        max_tokens: 800,
+        temperature: 0.7
+      })
+    });
+  } catch (err) {
+    throw new ApiError(502, 'AI_PROVIDER_ERROR', `Hugging Face router unreachable: ${err?.message || err}`);
+  }
+  if (!router.ok) {
+    const detail = await router.text().catch(() => '');
+    throw new ApiError(502, 'AI_PROVIDER_ERROR', `Hugging Face router error: ${router.status} ${detail.slice(0, 200)}`);
+  }
+  const data = await router.json().catch(() => null);
+  const message = data?.choices?.[0]?.message?.content?.trim();
+  if (!message) throw new ApiError(502, 'AI_PROVIDER_ERROR', 'Hugging Face router returned no message');
+  return message;
+}
+
 async function callHuggingFace(prompt, context) {
   const token = huggingFaceToken();
   const model = process.env.HF_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash';
@@ -67,44 +93,26 @@ async function callHuggingFace(prompt, context) {
     { role: 'user', content: userContent }
   ];
 
-  // Inference Providers router offers an OpenAI-compatible chat endpoint.
-  const router = await fetch('https://router.huggingface.co/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({
-      model,
-      messages,
-      max_tokens: 800,
-      temperature: 0.7
-    })
-  });
-  if (router.ok) {
-    const data = await router.json();
-    const message = data.choices?.[0]?.message?.content?.trim();
-    if (message) return { message, model };
-  }
-
-  // Fallback for deployments where the router is unavailable: the classic
-  // serverless text-generation endpoint. It supports fewer models, so this can
-  // be set separately from HF_MODEL.
+  // Hugging Face's Inference Providers are reached through the router only;
+  // the old api-inference.huggingface.co host no longer resolves. The fallback
+  // model is tried on the same router if the primary model can't answer.
   const fallbackModel = process.env.HF_FALLBACK_MODEL || 'meta-llama/Llama-3.1-8B-Instruct';
-  const direct = await fetch(`https://api-inference.huggingface.co/models/${encodeURIComponent(fallbackModel)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({
-      inputs: `${SYSTEM_PROMPT}\n\n${userContent}\n\nAssistant:`,
-      parameters: { max_new_tokens: 800, temperature: 0.7, return_full_text: false }
-    })
-  });
-  if (!direct.ok) {
-    const detail = await direct.text();
-    throw new ApiError(502, 'AI_PROVIDER_ERROR', `Hugging Face error: ${direct.status} ${detail.slice(0, 200)}`);
+  try {
+    return { message: await routerChat(token, model, messages), model };
+  } catch (err) {
+    if (model !== fallbackModel) {
+      try {
+        return { message: await routerChat(token, fallbackModel, messages), model: fallbackModel };
+      } catch (fallbackError) {
+        throw new ApiError(
+          502,
+          'AI_PROVIDER_ERROR',
+          `${err?.message || err}; fallback failed: ${fallbackError?.message || fallbackError}`
+        );
+      }
+    }
+    throw err;
   }
-  const data = await direct.json();
-  const generated = Array.isArray(data)
-    ? data[0]?.generated_text
-    : data.generated_text;
-  return { message: String(generated || '').trim(), model: fallbackModel };
 }
 
 export default withApi(async (req, res) => {

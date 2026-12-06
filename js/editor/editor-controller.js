@@ -29,6 +29,46 @@ const state = {
 
 const contentEl = () => document.getElementById('page-content');
 
+const FONT_FAMILIES = [
+  { name: 'Inter', css: "'Inter', sans-serif" },
+  { name: 'Georgia', css: "Georgia, serif" },
+  { name: 'Times New Roman', css: "'Times New Roman', serif" },
+  { name: 'Arial', css: "Arial, sans-serif" },
+  { name: 'Helvetica', css: "Helvetica, sans-serif" },
+  { name: 'Garamond', css: "Garamond, serif" },
+  { name: 'Open Sans', css: "'Open Sans', sans-serif" },
+  { name: 'Lato', css: "Lato, sans-serif" },
+  { name: 'Lora', css: "'Lora', serif" },
+  { name: 'Merriweather', css: "'Merriweather', serif" },
+  { name: 'Roboto Slab', css: "'Roboto Slab', serif" },
+  { name: 'Source Serif 4', css: "'Source Serif 4', serif" },
+  { name: 'Work Sans', css: "'Work Sans', sans-serif" },
+  { name: 'Courier New', css: "'Courier New', monospace" },
+  { name: 'Verdana', css: "Verdana, sans-serif" },
+  { name: 'Palatino Linotype', css: "'Palatino Linotype', serif" },
+  { name: 'Trebuchet MS', css: "'Trebuchet MS', sans-serif" },
+  { name: 'Book Antiqua', css: "'Book Antiqua', serif" }
+];
+
+function syncFontPreview(select) {
+  if (!select) return;
+  const font = FONT_FAMILIES.find((item) => item.name === select.value);
+  select.style.fontFamily = font ? font.css : '';
+}
+
+function populateFontSelects() {
+  ['font-family', 'text-font'].forEach((id) => {
+    const select = document.getElementById(id);
+    if (!select) return;
+    const previous = select.value || 'Inter';
+    select.innerHTML = FONT_FAMILIES
+      .map((font) => `<option value="${escapeHtml(font.name)}" style="font-family:${font.css}">${escapeHtml(font.name)}</option>`)
+      .join('');
+    select.value = FONT_FAMILIES.some((font) => font.name === previous) ? previous : 'Inter';
+    syncFontPreview(select);
+  });
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;',
@@ -376,7 +416,11 @@ function wireToolbar() {
   document.getElementById('font-family').addEventListener('change', (e) => {
     exec('fontName', e.target.value);
     const inspectorFont = document.getElementById('text-font');
-    if (inspectorFont) inspectorFont.value = e.target.value;
+    if (inspectorFont) {
+      inspectorFont.value = e.target.value;
+      syncFontPreview(inspectorFont);
+    }
+    syncFontPreview(e.target);
   });
   document.getElementById('font-size').addEventListener('change', (e) => {
     applyFontSize(e.target.value);
@@ -449,7 +493,11 @@ function wireInspector() {
   document.getElementById('text-font').addEventListener('change', (e) => {
     exec('fontName', e.target.value);
     const toolbarFont = document.getElementById('font-family');
-    if (toolbarFont) toolbarFont.value = e.target.value;
+    if (toolbarFont) {
+      toolbarFont.value = e.target.value;
+      syncFontPreview(toolbarFont);
+    }
+    syncFontPreview(e.target);
   });
   document.getElementById('text-size').addEventListener('change', (e) => applyFontSize(e.target.value));
   document.getElementById('text-color').addEventListener('input', (e) => exec('foreColor', e.target.value));
@@ -1054,6 +1102,7 @@ async function init() {
   ).toLocaleString();
   document.title = `${state.project.title} - Re-EL Scribbler`;
 
+  populateFontSelects();
   wireToolbar();
   wireInspector();
   wireStructure();

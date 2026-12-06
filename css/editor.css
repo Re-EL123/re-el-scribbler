@@ -570,6 +570,20 @@ kbd {
   cursor: progress;
 }
 
+@media (max-width: 1150px) {
+  .editor-layout .app-sidebar.sidebar {
+    width: 240px;
+  }
+
+  .project-navigator {
+    width: 210px;
+  }
+
+  .properties-inspector {
+    width: 230px;
+  }
+}
+
 html, body {
   overflow: hidden;
 }

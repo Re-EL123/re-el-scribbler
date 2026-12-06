@@ -5,7 +5,6 @@
   padding: 0.4rem 0.75rem;
   background: var(--color-white);
   border-bottom: 1px solid var(--color-light-grey);
-  overflow-x: auto;
   flex-wrap: wrap;
 }
 
@@ -13,12 +12,24 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
+  flex: 0 0 auto;
 }
 
 .toolbar-divider {
   width: 1px;
   height: 24px;
   background: var(--color-light-grey);
+  flex: none;
+}
+
+.toolbar-btn,
+.toolbar-color-btn {
+  flex: none;
+}
+
+.font-preview {
+  min-width: 170px;
+  font-size: 0.8125rem;
 }
 
 .toolbar-select {

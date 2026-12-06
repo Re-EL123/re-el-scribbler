@@ -180,7 +180,7 @@ async function runCardAction(action, id) {
   }
   if (action === 'duplicate') {
     try {
-      await api(`/projects/${id}/duplicate`, { method: 'POST' });
+      await api(`/projects/${id}?duplicate=true`, { method: 'POST' });
       toast('Book duplicated.', 'success');
       state.projects = [];
       state.recentLoaded = false;
@@ -652,7 +652,7 @@ async function loadRecentDocs() {
   if (countEl) countEl.textContent = 'Loading recent documents...';
   try {
     if (CONFIG.FEATURES.recent) {
-      const data = await api('/recent');
+      const data = await api('/meta?resource=recent');
       state.recentDocs = data.documents || [];
     } else {
       const data = await api('/projects');
@@ -1286,7 +1286,7 @@ async function loadProfile() {
     return;
   }
   try {
-    const data = await api('/profile');
+    const data = await api('/meta?resource=profile');
     fillProfile(data.profile);
   } catch (err) {
     const user = currentUser() || {};
@@ -1331,7 +1331,7 @@ function wireProfile() {
     setFormStatus(form, 'Saving your profile...', 'loading');
     setButtonLoading(button, true, label, 'Saving...', 'Save changes');
     try {
-      const data = await api('/profile', { method: 'PATCH', body: { display_name: name } });
+      const data = await api('/meta?resource=profile', { method: 'PATCH', body: { display_name: name } });
       setDisplayName(data.profile.display_name);
       fillProfile(data.profile);
       setFormStatus(form, 'Profile saved.', 'success');

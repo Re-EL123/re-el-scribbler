@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="css/animations.css">
   <link rel="stylesheet" href="css/editor-enhancements.css">
   <link rel="stylesheet" href="css/whiteboards.css">
+  <link rel="stylesheet" href="css/image-editor.css">
   <link rel="modulepreload" href="js/core/ui.js">
   <link rel="modulepreload" href="vendor/lucide-subset.js">
 </head>
@@ -360,7 +361,8 @@
             <label for="image-width">Width (px, blank = auto)</label>
             <input type="number" class="form-control" id="image-width" placeholder="auto" min="20">
           </div>
-          <p class="inspector-hint">Select an image on the page, then adjust width to resize it.</p>
+          <button type="button" class="btn btn-primary btn-full btn-with-icon" id="image-edit-btn"><i data-lucide="crop"></i> Edit Image</button>
+          <p class="inspector-hint">Select an image on the page to crop, rotate, flip, adjust and resize it.</p>
         </div>
 
         <div class="inspector-content" id="inspector-drawing" style="display: none;">
@@ -591,6 +593,81 @@
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-close="confirm-modal">Cancel</button>
           <button type="button" class="btn btn-primary" id="confirm-action-btn">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="image-editor-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="image-editor-title" style="display: none;">
+    <div class="modal-backdrop" data-close="image-editor-modal"></div>
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2 id="image-editor-title">Edit Image</h2>
+        <button type="button" class="modal-close" data-close="image-editor-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body image-editor-body">
+        <div class="image-editor-toolbar">
+          <button type="button" id="image-crop-toggle" class="btn btn-secondary btn-with-icon" aria-pressed="false"><i data-lucide="crop"></i> Crop</button>
+          <div class="image-aspects" role="group" aria-label="Crop aspect ratio">
+            <button type="button" data-image-aspect="free" class="active">Free</button>
+            <button type="button" data-image-aspect="1:1">1:1</button>
+            <button type="button" data-image-aspect="4:3">4:3</button>
+            <button type="button" data-image-aspect="16:9">16:9</button>
+            <button type="button" data-image-aspect="3:2">3:2</button>
+          </div>
+          <button type="button" id="image-crop-apply" class="btn btn-primary btn-with-icon"><i data-lucide="check"></i> Apply crop</button>
+          <button type="button" id="image-crop-clear" class="btn btn-secondary">Clear</button>
+          <span class="image-editor-sep"></span>
+          <button type="button" id="image-rotate-left" class="btn btn-secondary btn-with-icon" title="Rotate 90° left"><i data-lucide="rotate-ccw"></i></button>
+          <button type="button" id="image-rotate-right" class="btn btn-secondary btn-with-icon" title="Rotate 90° right"><i data-lucide="rotate-cw"></i></button>
+          <label class="image-editor-slider">Rotate <input type="range" id="image-rotation" min="0" max="359" value="0"></label>
+          <button type="button" id="image-flip-h" class="btn btn-secondary btn-with-icon" title="Flip horizontal"><i data-lucide="flip-horizontal"></i></button>
+          <button type="button" id="image-flip-v" class="btn btn-secondary btn-with-icon" title="Flip vertical"><i data-lucide="flip-vertical"></i></button>
+          <span class="image-editor-sep"></span>
+          <button type="button" id="image-undo" class="btn btn-secondary btn-with-icon" title="Undo"><i data-lucide="undo-2"></i></button>
+          <button type="button" id="image-redo" class="btn btn-secondary btn-with-icon" title="Redo"><i data-lucide="redo-2"></i></button>
+          <button type="button" id="image-reset" class="btn btn-secondary">Reset</button>
+          <label class="btn btn-secondary btn-with-icon image-replace-label"><i data-lucide="image-plus"></i> Replace <input type="file" id="image-replace" accept="image/*" hidden></label>
+        </div>
+
+        <div class="image-editor-canvas-wrap" id="image-editor-canvas-wrap">
+          <canvas id="image-edit-canvas" aria-label="Image editing canvas"></canvas>
+          <div class="image-crop-overlay" id="image-crop-overlay" hidden>
+            <span class="crop-handle nw" data-crop-handle="nw"></span>
+            <span class="crop-handle n" data-crop-handle="n"></span>
+            <span class="crop-handle ne" data-crop-handle="ne"></span>
+            <span class="crop-handle e" data-crop-handle="e"></span>
+            <span class="crop-handle se" data-crop-handle="se"></span>
+            <span class="crop-handle s" data-crop-handle="s"></span>
+            <span class="crop-handle sw" data-crop-handle="sw"></span>
+            <span class="crop-handle w" data-crop-handle="w"></span>
+            <span class="crop-handle move" data-crop-handle="move">Move</span>
+            <small id="image-crop-size">0 × 0 px</small>
+          </div>
+        </div>
+
+        <div class="image-editor-controls">
+          <fieldset>
+            <legend><i data-lucide="wand-sparkles"></i> Adjustments</legend>
+            <label>Brightness <input type="range" id="image-brightness" min="30" max="200" value="100"></label>
+            <label>Contrast <input type="range" id="image-contrast" min="30" max="200" value="100"></label>
+            <label>Saturation <input type="range" id="image-saturate" min="0" max="200" value="100"></label>
+            <label>Grayscale <input type="range" id="image-grayscale" min="0" max="100" value="0"></label>
+            <label>Blur <input type="range" id="image-blur" min="0" max="20" value="0"></label>
+            <button type="button" id="image-apply-adjust" class="btn btn-secondary btn-with-icon"><i data-lucide="check"></i> Apply adjustments</button>
+          </fieldset>
+          <fieldset>
+            <legend><i data-lucide="move"></i> Resize</legend>
+            <label>Width (px) <input type="number" id="image-width" min="20" class="form-control"></label>
+            <label>Height (px) <input type="number" id="image-height" min="20" class="form-control"></label>
+            <button type="button" id="image-resize" class="btn btn-secondary">Resize</button>
+          </fieldset>
+        </div>
+
+        <p class="field-error" id="image-editor-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="image-editor-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary btn-with-icon" id="image-editor-apply"><i data-lucide="check"></i> Save image</button>
         </div>
       </div>
     </div>

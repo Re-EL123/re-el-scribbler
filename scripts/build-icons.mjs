@@ -104,7 +104,15 @@ const NAMES = [
   'circle',
   'triangle',
   'shapes',
-  'file-image'
+  'file-image',
+  'crop',
+  'rotate-cw',
+  'rotate-ccw',
+  'flip-horizontal',
+  'flip-vertical',
+  'image-down',
+  'wand-sparkles',
+  'refresh-cw'
 ];
 
 const icons = {};

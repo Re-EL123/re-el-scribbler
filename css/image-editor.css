@@ -1,0 +1,140 @@
+.image-editor-body { display: flex; flex-direction: column; gap: 0.75rem; }
+
+.image-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  border: 1px solid var(--color-light-grey);
+  border-radius: var(--radius-md);
+  background: var(--color-background-grey);
+}
+
+.image-editor-toolbar .btn { padding: 0.35rem 0.6rem; font-size: 0.78rem; }
+.image-editor-toolbar .btn .lucide { width: 15px; height: 15px; }
+.image-editor-toolbar .btn.active { background: var(--color-deep-sky-blue); border-color: var(--color-deep-sky-blue); color: var(--color-white); }
+
+.image-aspects { display: inline-flex; flex-wrap: wrap; gap: 0.2rem; }
+
+.image-aspects button {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--color-light-grey);
+  border-radius: var(--radius-sm);
+  background: var(--color-white);
+  color: var(--color-charcoal);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.image-aspects button.active { background: var(--color-pale-sky-blue); border-color: var(--color-sky-blue); }
+
+.image-editor-sep { width: 1px; height: 24px; background: var(--color-light-grey); flex: none; }
+
+.image-editor-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--color-slate-grey);
+}
+
+.image-editor-slider input { width: 90px; }
+
+.image-replace-label { cursor: pointer; }
+
+.image-editor-canvas-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0 auto;
+  border: 1px solid var(--color-light-grey);
+  border-radius: var(--radius-md);
+  background: #fff;
+  text-align: center;
+}
+
+.image-editor-canvas-wrap canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.image-crop-overlay {
+  position: absolute;
+  border: 2px solid var(--color-deep-sky-blue);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.image-crop-overlay[hidden] { display: none; }
+
+.image-crop-overlay small {
+  position: absolute;
+  left: 0;
+  bottom: -1.4rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-charcoal);
+  color: var(--color-white);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.crop-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--color-white);
+  border: 2px solid var(--color-deep-sky-blue);
+  border-radius: 2px;
+  pointer-events: auto;
+}
+
+.crop-handle.nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.crop-handle.n { left: calc(50% - 5px); top: -6px; cursor: ns-resize; }
+.crop-handle.ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.crop-handle.e { right: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+.crop-handle.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.crop-handle.s { left: calc(50% - 5px); bottom: -6px; cursor: ns-resize; }
+.crop-handle.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.crop-handle.w { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+
+.crop-handle.move {
+  left: calc(50% - 22px);
+  top: calc(50% - 9px);
+  width: 44px;
+  height: 18px;
+  border: 0;
+  background: rgba(17, 24, 39, 0.7);
+  color: var(--color-white);
+  font-size: 0.62rem;
+  line-height: 14px;
+  text-align: center;
+  cursor: move;
+}
+
+.image-editor-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.image-editor-controls fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.6rem;
+  border: 1px solid var(--color-light-grey);
+  border-radius: var(--radius-md);
+}
+
+.image-editor-controls legend { padding: 0 0.25rem; font-size: 0.78rem; font-weight: 700; }
+.image-editor-controls legend .lucide { width: 1em; height: 1em; margin-right: 0.25rem; vertical-align: -0.1em; }
+.image-editor-controls label { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--color-slate-grey); }
+.image-editor-controls input[type="range"] { flex: 1; }
+.image-editor-controls input[type="number"] { max-width: 100px; }

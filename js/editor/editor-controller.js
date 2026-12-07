@@ -4,6 +4,7 @@ import { initUI, refreshIcons, markReady } from '../core/ui.js';
 import { toast } from '../core/toast.js';
 import { initMediaManager } from '../core/media-manager.js';
 import { initWhiteboards, openQuickDraw, openWhiteboards, closeWhiteboards } from '../media/whiteboards.js';
+import { openImageEditor } from '../media/image-editor.js';
 import { initSelectionBubble } from '../core/selection-bubble.js';
 import { initFindReplace } from '../core/find-replace.js';
 import { htmlToDocxBlob } from '../../vendor/html-to-docx-lite.js';
@@ -778,6 +779,26 @@ function wireInspector() {
   wireDrawing();
 }
 
+function applyImageEdit(dataUrl, imageElement) {
+  if (!dataUrl || !imageElement) return;
+  imageElement.src = dataUrl;
+  imageElement.style.maxWidth = '100%';
+  state.selectedImage = imageElement;
+  markUnsaved();
+  toast('Image updated.', 'success');
+}
+
+function wireImageEditor() {
+  document.getElementById('image-edit-btn')?.addEventListener('click', () => {
+    if (!state.selectedImage) {
+      toast('Select an image on the page first.', 'warning');
+      switchTab('image');
+      return;
+    }
+    openImageEditor(state.selectedImage, { onApply: applyImageEdit });
+  });
+}
+
 /* ---------- Drawing ---------- */
 
 let drawInitialised = false;
@@ -1524,6 +1545,7 @@ async function init() {
   populateFontSelects();
   wireToolbar();
   wireInspector();
+  wireImageEditor();
   wireStructure();
   wireChapterModal();
   wireSectionModal();

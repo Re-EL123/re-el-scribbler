@@ -2,6 +2,7 @@ import { api } from '../core/api.js';
 import { requireAuth, wireSignOut, currentUser } from '../core/guard.js';
 import { initUI, refreshIcons, markReady } from '../core/ui.js';
 import { toast } from '../core/toast.js';
+import { showAssistantResult } from '../core/selection-bubble.js';
 import { initMediaManager } from '../core/media-manager.js';
 import { initWhiteboards, openQuickDraw, openWhiteboards, closeWhiteboards } from '../media/whiteboards.js';
 import { openImageEditor } from '../media/image-editor.js';
@@ -796,6 +797,61 @@ function wireImageEditor() {
   });
 }
 
+let proofTimer = null;
+let proofResult = null;
+let proofPending = false;
+let proofDisabled = false;
+
+function proofreadText() {
+  const sel = window.getSelection();
+  let text = sel?.toString().trim();
+  if (!text && sel?.anchorNode) {
+    const node = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+    const block = node?.closest?.('p, h1, h2, h3, h4, h5, h6, blockquote, li, div');
+    text = block?.textContent?.trim() || '';
+  }
+  if (!text) text = contentEl().innerText.slice(-1200).trim();
+  return text.slice(0, 4000);
+}
+
+async function runProofread() {
+  if (proofPending || proofDisabled) return;
+  const text = proofreadText();
+  if (!text) return;
+  proofPending = true;
+  const button = document.getElementById('proofread-status');
+  const label = document.getElementById('proofread-label');
+  if (label) label.textContent = 'Checking...';
+  try {
+    const res = await api('/assistant', { method: 'POST', body: { action: 'proofread', context: text } });
+    proofResult = res;
+    const count = res?.result?.issues?.length || 0;
+    if (label) label.textContent = count ? `${count} issue${count === 1 ? '' : 's'}` : 'Proofread OK';
+    const oldIcon = button?.querySelector('svg, i');
+    oldIcon?.remove();
+    button?.insertAdjacentHTML('afterbegin', `<i data-lucide="${count ? 'circle-alert' : 'circle-check'}"></i>`);
+    refreshIcons(button);
+  } catch (err) {
+    if (err?.code === 'AI_NOT_CONFIGURED') proofDisabled = true;
+    if (label) label.textContent = proofDisabled ? 'Proofread off' : 'Proofread unavailable';
+  } finally {
+    proofPending = false;
+  }
+}
+
+function wireLiveProofread() {
+  const editor = contentEl();
+  const button = document.getElementById('proofread-status');
+  editor.addEventListener('input', () => {
+    clearTimeout(proofTimer);
+    proofTimer = setTimeout(runProofread, 1400);
+  });
+  button?.addEventListener('click', () => {
+    if (proofResult) showAssistantResult('proofread', proofResult, proofreadText());
+    else runProofread();
+  });
+}
+
 function wireTableEditor() {
   document.getElementById('table-edit-btn')?.addEventListener('click', () => {
     let table = state.selectedTable;
@@ -1577,6 +1633,7 @@ async function init() {
   wireSearch();
   try { initFindReplace(document.getElementById('search-bar'), document.getElementById('search-input'), document.getElementById('search-prev'), document.getElementById('search-next'), document.getElementById('search-close')); } catch(e) {}
   wireEditingBehaviour();
+  wireLiveProofread();
   wireEditorNav();
   initWhiteboards({ insertImage: insertWhiteboardImage });
   if (location.hash === '#whiteboards') openWhiteboards();

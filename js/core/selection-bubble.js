@@ -1,5 +1,11 @@
 import { toast } from './toast.js';
 
+let panelApi = null;
+
+export function showAssistantResult(action, res, text) {
+  return panelApi?.showAssistantResult(action, res, text);
+}
+
 export function initSelectionBubble(root, apiFn) {
   if (!root) return;
 
@@ -13,6 +19,7 @@ export function initSelectionBubble(root, apiFn) {
     <button class="bubble-btn" data-act="casual">Casual</button>
     <button class="bubble-btn" data-act="continue">Continue</button>
     <button class="bubble-btn" data-act="fix">Fix</button>
+    <button class="bubble-btn" data-act="tools">AI Tools</button>
   `;
   document.body.appendChild(bubble);
 
@@ -30,6 +37,16 @@ export function initSelectionBubble(root, apiFn) {
       <span class="sp-label">Original</span>
       <div class="sp-original-text" data-original></div>
     </div>
+    <div class="sp-ai-tools" aria-label="Specialized AI tools">
+      <button type="button" data-ai-tool="proofread">Proofread</button>
+      <button type="button" data-ai-tool="clarity">Clarity</button>
+      <button type="button" data-ai-tool="tone">Tone</button>
+      <button type="button" data-ai-tool="humanize">Humanizer</button>
+      <button type="button" data-ai-tool="ai_detector">AI Detector</button>
+      <button type="button" data-ai-tool="reactions">Reader Reactions</button>
+      <button type="button" data-ai-tool="citations">Citations</button>
+    </div>
+    <div class="sp-structured" data-structured hidden></div>
     <label class="sp-label" for="ai-result">Suggestion — edit freely</label>
     <textarea id="ai-result" placeholder="AI suggestion..."></textarea>
     <div class="sp-refine">
@@ -71,6 +88,9 @@ export function initSelectionBubble(root, apiFn) {
   const statusEl = panel.querySelector('[data-status]');
   const variantsEl = panel.querySelector('[data-variants]');
   const undoBtn = panel.querySelector('[data-act="undo"]');
+  const structuredEl = panel.querySelector('[data-structured]');
+  let lastStructured = null;
+  let lastAction = '';
 
   function getSelectionRange() {
     const sel = window.getSelection();
@@ -96,6 +116,7 @@ export function initSelectionBubble(root, apiFn) {
     instructionEl.value = '';
     setStatus('');
     clearVariants();
+    clearStructured();
     panel.classList.add('show');
     placePanel(rect);
   }
@@ -142,20 +163,27 @@ export function initSelectionBubble(root, apiFn) {
 
   function clearVariants() { variantsEl.innerHTML = ''; }
 
-  async function requestAI(prompt, payload = {}) {
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  async function callAIRaw(prompt, payload = {}, { action = 'rephrase' } = {}) {
     if (!apiFn) throw new Error('AI assistant is not available');
-    const res = await apiFn({
+    return await apiFn({
+      action,
       prompt,
       context: typeof payload === 'string' ? payload : payload.context || '',
       current: typeof payload === 'string' ? '' : payload.current || ''
     });
-    const text = res?.result || res?.message || '';
-    return String(text).trim();
   }
 
-  async function callAI(prompt, payload = {}, { silent = false } = {}) {
+  async function callAI(prompt, payload = {}, { silent = false, action = 'rephrase' } = {}) {
     try {
-      return await requestAI(prompt, payload);
+      const res = await callAIRaw(prompt, payload, { action });
+      const value = res?.result ?? res?.message ?? '';
+      return typeof value === 'string' ? value.trim() : value;
     } catch (err) {
       if (!silent) toast(err.message || 'AI failed', 'error');
       throw err;
@@ -242,6 +270,96 @@ export function initSelectionBubble(root, apiFn) {
       });
       variantsEl.appendChild(button);
     });
+  }
+
+  function clearStructured() {
+    lastStructured = null;
+    lastAction = '';
+    if (structuredEl) { structuredEl.hidden = true; structuredEl.innerHTML = ''; }
+  }
+
+  function renderStructured(action, res) {
+    if (!structuredEl) return;
+    const data = res?.result || {};
+    lastStructured = res;
+    lastAction = action;
+    structuredEl.hidden = false;
+    let html = '';
+
+    if (action === 'proofread' || action === 'clarity') {
+      const score = data.score != null ? `<div class="sp-score">Clarity ${escapeHtml(data.score)}/100</div>` : '';
+      const text = data.corrected || data.concise || '';
+      const issues = (data.issues || []).map((item) => `
+        <div class="sp-issue">
+          <strong>${escapeHtml(item.type || item.reason || 'Suggestion')}</strong>
+          <span class="sp-strike">${escapeHtml(item.original || '')}</span>
+          <span class="sp-arrow">→</span>
+          <span class="sp-fix">${escapeHtml(item.replacement || '')}</span>
+          ${item.message ? `<small>${escapeHtml(item.message)}</small>` : ''}
+        </div>`).join('');
+      html = `${score}${issues || '<p class="sp-muted">No issues found.</p>'}
+        ${text ? `<button type="button" class="sp-use" data-use-text>${action === 'clarity' ? 'Use concise version' : 'Apply all fixes'}</button>` : ''}`;
+    } else if (action === 'tone') {
+      const alternatives = (data.alternatives || []).map((item) =>
+        `<button type="button" class="sp-alternative" data-use-text="${escapeHtml(item.text || '')}"><strong>${escapeHtml(item.tone || 'Alternative')}</strong></button>`
+      ).join('');
+      html = `<div class="sp-tone"><span class="sp-tone-label">Detected tone</span><strong>${escapeHtml(data.tone || 'unknown')}</strong>
+        ${data.confidence != null ? `<small>${escapeHtml(data.confidence)}% confidence</small>` : ''}</div>
+        ${(data.traits || []).length ? `<div class="sp-tags">${data.traits.map((t) => `<span>${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+        <div class="sp-alternatives">${alternatives}</div>`;
+    } else if (action === 'ai_detector') {
+      html = `<div class="sp-score">Human-likeness ${escapeHtml(data.score ?? 0)}/100 <small>${escapeHtml(data.verdict || '')}</small></div>
+        ${(data.signals || []).map((s) => `<p class="sp-muted">• ${escapeHtml(s)}</p>`).join('')}
+        ${data.rewritten ? `<button type="button" class="sp-use" data-use-text="${escapeHtml(data.rewritten)}">Use natural rewrite</button>` : ''}`;
+    } else if (action === 'reactions') {
+      html = `<div class="sp-reactions">${(data.reactions || []).map((item) => `
+        <div class="sp-reaction"><strong>${escapeHtml(item.reader || 'Reader')}</strong><span>${escapeHtml(item.reaction || '')}</span><small>${escapeHtml(item.reason || '')}</small></div>`).join('')}</div>
+        ${data.summary ? `<p class="sp-muted">${escapeHtml(data.summary)}</p>` : ''}`;
+    } else if (action === 'citations') {
+      html = `<div class="sp-reactions">${(data.claims || []).map((item) => `
+        <div class="sp-reaction"><strong>${escapeHtml(item.text || 'Claim')}</strong><span>${escapeHtml(item.suggestion || '')}</span></div>`).join('')}</div>
+        ${(data.checks || []).map((c) => `<p class="sp-muted">• ${escapeHtml(c)}</p>`).join('')}
+        ${data.note ? `<p class="sp-muted">${escapeHtml(data.note)}</p>` : ''}`;
+    }
+    structuredEl.innerHTML = html || '<p class="sp-muted">No structured result.</p>';
+    structuredEl.querySelectorAll('[data-use-text]').forEach((button) => {
+      button.addEventListener('click', () => {
+        resultEl.value = button.dataset.useText || '';
+        setStatus('Applied to the suggestion. Review and click Apply when ready.');
+      });
+    });
+    const useAll = structuredEl.querySelector('[data-use-text]:not([data-use-text="" i])') || structuredEl.querySelector('.sp-use');
+    if (useAll && !useAll.dataset.useText && (data.corrected || data.concise)) {
+      useAll.addEventListener('click', () => { resultEl.value = data.corrected || data.concise || ''; });
+    }
+  }
+
+  const TOOL_LABELS = {
+    proofread: 'Proofreading', clarity: 'Checking clarity', tone: 'Detecting tone',
+    humanize: 'Humanizing', ai_detector: 'Checking AI patterns', reactions: 'Predicting reactions',
+    citations: 'Checking citations'
+  };
+
+  async function runTool(tool) {
+    const source = originalText || currentSuggestion();
+    if (!source.trim()) { setStatus('Select some text first.', 'error'); return; }
+    setLoading(true, `${TOOL_LABELS[tool] || tool}...`);
+    try {
+      const res = await callAIRaw('', { context: source, current: currentSuggestion() === source ? '' : currentSuggestion() }, { action: tool });
+      if (tool === 'humanize') {
+        const text = String(res?.message || res?.result || '').trim();
+        setSuggestion(text, { push: true });
+        clearStructured();
+        setStatus('Humanized. Review and apply when ready.');
+      } else {
+        renderStructured(tool, res);
+        setStatus(`${TOOL_LABELS[tool] || tool} complete.`);
+      }
+    } catch (err) {
+      setStatus(err.message || 'AI tool failed', 'error');
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function copySuggestion() {
@@ -331,7 +449,14 @@ export function initSelectionBubble(root, apiFn) {
     const btn = e.target.closest('button');
     if (!btn || btn.disabled) return;
     const act = btn.dataset.act;
+    if (btn.dataset.aiTool) return runTool(btn.dataset.aiTool);
     if (act === 'close' || act === 'discard') return hidePanel();
+    if (act === 'tools') {
+      const rect = range?.getBoundingClientRect() || { left: 8, bottom: window.innerHeight / 2 };
+      showPanel(rect, currentSuggestion() || selectedText, selectedText);
+      setStatus('Choose a specialized tool above.');
+      return;
+    }
     if (act === 'apply') return applySuggestion(false);
     if (act === 'insert') return applySuggestion(true);
     if (act === 'copy') return copySuggestion();
@@ -353,10 +478,19 @@ export function initSelectionBubble(root, apiFn) {
     if (QUICK_ACTIONS[act]) return refine(QUICK_ACTIONS[act]);
   });
 
+  function showAssistantResult(action, res, text) {
+    const rect = range?.getBoundingClientRect() || { left: 8, bottom: window.innerHeight / 2 };
+    hideBubble();
+    showPanel(rect, text || res?.message || selectedText, selectedText || text || '');
+    renderStructured(action, res);
+  }
+
   instructionEl.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
       refine(instructionEl.value);
     }
   });
+
+  panelApi = { showAssistantResult };
 }

@@ -78,6 +78,14 @@
 }
 
 /* ---------- Page enter animation ---------- */
+html:not(.app-loaded) .app-layout,
+html:not(.app-loaded) .auth-page,
+html:not(.app-loaded) .editor-layout,
+html:not(.app-loaded) .landing {
+  visibility: hidden;
+  opacity: 0;
+}
+
 body:not(.app-ready) .app-layout,
 body:not(.app-ready) .auth-page,
 body:not(.app-ready) .editor-layout {

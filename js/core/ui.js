@@ -18,6 +18,7 @@ function hideLoader() {
   if (revealed) return;
   revealed = true;
   const loader = document.getElementById('app-loader');
+  document.documentElement.classList.add('app-loaded');
   document.body.classList.add('app-ready');
   if (loader) {
     loader.classList.add('hidden');
@@ -85,13 +86,14 @@ export function initUI() {
   setupSidebarToggles();
   observeIcons();
 
-  if (windowLoaded) {
+  if (document.readyState === 'complete') {
     windowLoaded = true;
+    tryReveal();
   } else {
     window.addEventListener('load', () => {
       windowLoaded = true;
       tryReveal();
-    });
+    }, { once: true });
   }
 
   window.setTimeout(() => {
@@ -99,12 +101,6 @@ export function initUI() {
     tryReveal();
   }, 250);
 
-  window.setTimeout(() => {
-    minTimePassed = true;
-    pageReady = true;
-    windowLoaded = true;
-    tryReveal();
-  }, 5000);
 }
 
 /* Re-render icons injected after initial load */

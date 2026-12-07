@@ -2,6 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <style>
+    html:not(.app-loaded) .app-layout,
+    html:not(.app-loaded) .auth-page,
+    html:not(.app-loaded) .editor-layout,
+    html:not(.app-loaded) .landing { visibility: hidden !important; opacity: 0 !important; }
+    #app-loader { position: fixed; inset: 0; z-index: 99999; background: #0f172a; display: flex; align-items: center; justify-content: center; }
+  </style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Editor - Re-EL Scribbler</title>
   <link rel="preconnect" href="https://re-el-scribbler.vercel.app" crossorigin>
@@ -266,10 +273,7 @@
 
         <div class="canvas-container">
           <div class="page-canvas" id="page-canvas">
-            <div class="page-content" id="page-content" contenteditable="true">
-              <h1>Chapter 1</h1>
-              <p>Start writing your book here...</p>
-            </div>
+            <div class="page-content" id="page-content" contenteditable="true" aria-busy="true"></div>
           </div>
         </div>
 

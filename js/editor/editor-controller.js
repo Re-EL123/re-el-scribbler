@@ -510,6 +510,7 @@ async function selectDocument(docId) {
     const { document: doc } = await api(`/projects/${projectId}/documents`, { params: { id: docId } });
     state.activeRevision = doc.revision;
     contentEl().innerHTML = doc.content_json?.html || '<p></p>';
+    contentEl().setAttribute('aria-busy', 'false');
     state.mediaManager?.refresh();
     updateWordCount();
     setSaveStatus('Saved', 'status-saved');

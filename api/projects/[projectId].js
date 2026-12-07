@@ -20,6 +20,10 @@ export default withApi(async (req, res) => {
         author_name: project.author_name,
         subtitle: project.subtitle,
         description: project.description,
+        publisher: project.publisher,
+        edition: project.edition,
+        publication_year: project.publication_year,
+        isbn: project.isbn,
         language: project.language,
         category: project.category,
         status: 'in_progress',
@@ -123,6 +127,11 @@ export default withApi(async (req, res) => {
     if (typeof body.subtitle === 'string') updates.subtitle = body.subtitle.trim().slice(0, 200);
     if (typeof body.author_name === 'string' && body.author_name.trim()) updates.author_name = body.author_name.trim().slice(0, 120);
     if (typeof body.description === 'string') updates.description = body.description.trim().slice(0, 2000);
+    if (body.publisher === null || typeof body.publisher === 'string') updates.publisher = body.publisher ? body.publisher.trim().slice(0, 120) : null;
+    if (body.edition === null || typeof body.edition === 'string') updates.edition = body.edition ? body.edition.trim().slice(0, 50) : null;
+    if (body.publication_year === null) updates.publication_year = null;
+    else if (Number.isInteger(body.publication_year) && body.publication_year >= 1000 && body.publication_year <= 9999) updates.publication_year = body.publication_year;
+    if (body.isbn === null || typeof body.isbn === 'string') updates.isbn = body.isbn ? body.isbn.trim().slice(0, 20) : null;
     if (typeof body.status === 'string') updates.status = body.status;
     if (typeof body.target_word_count === 'number') updates.target_word_count = Math.max(0, body.target_word_count);
     if (body.settings && typeof body.settings === 'object') updates.settings = body.settings;

@@ -77,7 +77,11 @@ export const BOOK_LIMITS = {
   title: 200,
   author_name: 120,
   subtitle: 200,
-  description: 2000
+  description: 2000,
+  publisher: 120,
+  edition: 50,
+  publication_year: 4,
+  isbn: 20
 };
 
 function validateText(value, maxLength, requiredMessage) {
@@ -91,12 +95,53 @@ function validateText(value, maxLength, requiredMessage) {
   return { ok: errors.length === 0, errors };
 }
 
+function validatePublicationYear(value) {
+  const text = asText(value);
+  const errors = [];
+  if (!text) return { ok: true, errors };
+  const year = Number(text);
+  if (!Number.isInteger(year) || year < 1000 || year > 9999) {
+    errors.push('Enter a 4-digit publication year.');
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+function isValidIsbn(raw) {
+  const compact = asText(raw).replace(/[\s-]/g, '').toUpperCase();
+  if (!compact) return true;
+  if (/^\d{13}$/.test(compact)) {
+    let sum = 0;
+    for (let i = 0; i < 13; i++) sum += Number(compact[i]) * (i % 2 === 0 ? 1 : 3);
+    return sum % 10 === 0;
+  }
+  if (/^\d{9}[\dX]$/.test(compact)) {
+    let sum = 0;
+    for (let i = 0; i < 9; i++) sum += Number(compact[i]) * (10 - i);
+    sum += compact[9] === 'X' ? 10 : Number(compact[9]);
+    return sum % 11 === 0;
+  }
+  return false;
+}
+
+function validateIsbn(value) {
+  const text = asText(value);
+  const errors = [];
+  if (!text) return { ok: true, errors };
+  if (text.length > BOOK_LIMITS.isbn) errors.push(`Use ${BOOK_LIMITS.isbn} characters or fewer.`);
+  else if (!isValidIsbn(text)) errors.push('Enter a valid ISBN-10 or ISBN-13.');
+  return { ok: errors.length === 0, errors };
+}
+
 export function validateBookForm(values = {}) {
   const fields = {
     title: validateText(values.title, BOOK_LIMITS.title, 'Book title is required.'),
     author_name: validateText(values.author_name, BOOK_LIMITS.author_name, 'Author name is required.'),
     subtitle: validateText(values.subtitle, BOOK_LIMITS.subtitle),
-    description: validateText(values.description, BOOK_LIMITS.description)
+    description: validateText(values.description, BOOK_LIMITS.description),
+    publisher: validateText(values.publisher, BOOK_LIMITS.publisher),
+    edition: validateText(values.edition, BOOK_LIMITS.edition),
+    publication_year: validatePublicationYear(values.publication_year),
+    isbn: validateIsbn(values.isbn)
   };
   return { ok: Object.values(fields).every((result) => result.ok), fields };
 }

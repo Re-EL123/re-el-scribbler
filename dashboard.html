@@ -37,6 +37,7 @@
         <a href="#overview" class="nav-item active" aria-current="page"><i data-lucide="layout-dashboard"></i><span class="nav-label">Dashboard</span></a>
         <a href="#my-books" class="nav-item"><i data-lucide="library"></i><span class="nav-label">My Books</span></a>
         <a href="#recent" class="nav-item"><i data-lucide="file-text"></i><span class="nav-label">Recent Documents</span></a>
+        <a href="editor.html#whiteboards" class="nav-item"><i data-lucide="shapes"></i><span class="nav-label">Whiteboards</span></a>
         <a href="#templates" class="nav-item"><i data-lucide="layout-template"></i><span class="nav-label">Templates</span></a>
         <a href="#assets" class="nav-item"><i data-lucide="image"></i><span class="nav-label">Asset Library</span></a>
         <a href="#trash" class="nav-item"><i data-lucide="trash-2"></i><span class="nav-label">Recycle Bin</span></a>
@@ -618,6 +619,33 @@
             <textarea id="book-edit-description" name="description" rows="3" maxlength="2000" aria-describedby="book-description-counter"></textarea>
             <span class="field-counter" id="book-description-counter" data-counter-for="book-edit-description">0 / 2000</span>
           </div>
+          <fieldset class="publication-fields">
+            <legend>Publication details</legend>
+            <div class="form-row">
+              <div class="form-group" data-field="publisher">
+                <label for="book-edit-publisher">Publisher</label>
+                <input type="text" id="book-edit-publisher" name="publisher" maxlength="120" aria-describedby="publisher-error">
+                <p class="field-error" id="publisher-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+              </div>
+              <div class="form-group" data-field="edition">
+                <label for="book-edit-edition">Edition</label>
+                <input type="text" id="book-edit-edition" name="edition" maxlength="50" placeholder="e.g. 2nd edition" aria-describedby="edition-error">
+                <p class="field-error" id="edition-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group" data-field="publication_year">
+                <label for="book-edit-publication-year">Publication year</label>
+                <input type="number" id="book-edit-publication-year" name="publication_year" min="1000" max="9999" step="1" inputmode="numeric" aria-describedby="publication-year-error">
+                <p class="field-error" id="publication-year-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+              </div>
+              <div class="form-group" data-field="isbn">
+                <label for="book-edit-isbn">ISBN</label>
+                <input type="text" id="book-edit-isbn" name="isbn" maxlength="20" placeholder="978-3-16-148410-0" aria-describedby="isbn-error">
+                <p class="field-error" id="isbn-error" hidden><i data-lucide="circle-alert" aria-hidden="true"></i><span></span></p>
+              </div>
+            </div>
+          </fieldset>
           <div class="form-row">
             <div class="form-group">
               <label for="book-edit-status">Status</label>

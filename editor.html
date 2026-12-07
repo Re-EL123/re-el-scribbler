@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="css/inspector.css">
   <link rel="stylesheet" href="css/animations.css">
   <link rel="stylesheet" href="css/editor-enhancements.css">
+  <link rel="stylesheet" href="css/whiteboards.css">
   <link rel="modulepreload" href="js/core/ui.js">
   <link rel="modulepreload" href="vendor/lucide-subset.js">
 </head>
@@ -44,6 +45,7 @@
         <a href="dashboard.html#my-books" class="nav-item"><i data-lucide="library"></i><span class="nav-label">My Books</span></a>
         <a href="dashboard.html#recent" class="nav-item"><i data-lucide="file-text"></i><span class="nav-label">Recent Documents</span></a>
         <a href="#" class="nav-item active" id="editor-nav-chapters" aria-current="page"><i data-lucide="book-open"></i><span class="nav-label">Chapters</span></a>
+        <a href="#" class="nav-item" id="editor-nav-whiteboards"><i data-lucide="shapes"></i><span class="nav-label">Whiteboards</span></a>
         <a href="dashboard.html#templates" class="nav-item"><i data-lucide="layout-template"></i><span class="nav-label">Templates</span></a>
         <a href="dashboard.html#assets" class="nav-item"><i data-lucide="image"></i><span class="nav-label">Asset Library</span></a>
         <a href="dashboard.html#trash" class="nav-item"><i data-lucide="trash-2"></i><span class="nav-label">Recycle Bin</span></a>
@@ -101,7 +103,47 @@
       <button class="toolbar-btn" id="search-close" title="Close"><i data-lucide="x"></i></button>
     </div>
 
-    <div class="editor-main">
+      <section class="whiteboards-view" id="whiteboards-view" aria-label="Whiteboards" hidden>
+        <aside class="wb-library">
+          <div class="wb-library-header">
+            <h3>Whiteboards</h3>
+            <button type="button" class="navigator-add" id="wb-new" aria-label="New whiteboard"><i data-lucide="plus"></i></button>
+          </div>
+          <div id="wb-board-list" class="wb-board-list"></div>
+        </aside>
+        <div class="wb-main">
+          <div class="wb-toolbar">
+            <button type="button" data-wb-tool="pen" title="Pen"><i data-lucide="pen-tool"></i></button>
+            <button type="button" data-wb-tool="highlighter" title="Highlighter"><i data-lucide="highlighter"></i></button>
+            <button type="button" data-wb-tool="eraser" title="Eraser"><i data-lucide="eraser"></i></button>
+            <span class="wb-sep"></span>
+            <button type="button" data-wb-tool="line" title="Line"><i data-lucide="minus"></i></button>
+            <button type="button" data-wb-tool="arrow" title="Arrow"><i data-lucide="arrow-right"></i></button>
+            <button type="button" data-wb-tool="rect" title="Rectangle"><i data-lucide="square"></i></button>
+            <button type="button" data-wb-tool="ellipse" title="Ellipse"><i data-lucide="circle"></i></button>
+            <button type="button" data-wb-tool="triangle" title="Triangle"><i data-lucide="triangle"></i></button>
+            <span class="wb-sep"></span>
+            <label title="Stroke colour"><input type="color" id="wb-color" value="#111827"><span>Colour</span></label>
+            <label title="Fill colour"><input type="color" id="wb-fill-color" value="#bae6fd"><span>Fill</span></label>
+            <label class="wb-check"><input type="checkbox" id="wb-fill"> Fill shapes</label>
+            <label class="wb-size">Size <input type="range" id="wb-size" min="1" max="40" value="3"></label>
+            <span class="wb-sep"></span>
+            <button type="button" id="wb-undo" title="Undo"><i data-lucide="undo-2"></i></button>
+            <button type="button" id="wb-redo" title="Redo"><i data-lucide="redo-2"></i></button>
+            <button type="button" id="wb-clear" title="Clear board"><i data-lucide="trash-2"></i></button>
+            <span class="wb-sep"></span>
+            <button type="button" id="wb-rename" title="Rename">Rename</button>
+            <button type="button" id="wb-duplicate" title="Duplicate">Duplicate</button>
+            <button type="button" id="wb-delete" title="Delete">Delete</button>
+            <button type="button" id="wb-download" title="Download PNG"><i data-lucide="download"></i> PNG</button>
+            <button type="button" class="wb-primary" id="wb-insert" title="Insert into current book"><i data-lucide="plus"></i> Insert into book</button>
+            <button type="button" draggable="true" id="wb-drag" title="Drag into the editor"><i data-lucide="file-image"></i> Drag to insert</button>
+          </div>
+          <div class="wb-canvas-wrap"><canvas id="whiteboard-canvas" width="1600" height="1000" aria-label="Whiteboard canvas"></canvas></div>
+        </div>
+      </section>
+
+      <div class="editor-main" id="editor-main">
       <aside class="project-navigator">
         <div class="navigator-header">
           <h3><i data-lucide="library"></i> Project Navigator</h3>
@@ -549,6 +591,40 @@
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-close="confirm-modal">Cancel</button>
           <button type="button" class="btn btn-primary" id="confirm-action-btn">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="whiteboard-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="whiteboard-modal-title" style="display: none;">
+    <div class="modal-backdrop" data-close="whiteboard-modal"></div>
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2 id="whiteboard-modal-title">Quick drawing</h2>
+        <button type="button" class="modal-close" id="quick-close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="wb-toolbar compact">
+          <button type="button" data-quick-tool="pen" title="Pen"><i data-lucide="pen-tool"></i></button>
+          <button type="button" data-quick-tool="highlighter" title="Highlighter"><i data-lucide="highlighter"></i></button>
+          <button type="button" data-quick-tool="eraser" title="Eraser"><i data-lucide="eraser"></i></button>
+          <button type="button" data-quick-tool="line" title="Line"><i data-lucide="minus"></i></button>
+          <button type="button" data-quick-tool="arrow" title="Arrow"><i data-lucide="arrow-right"></i></button>
+          <button type="button" data-quick-tool="rect" title="Rectangle"><i data-lucide="square"></i></button>
+          <button type="button" data-quick-tool="ellipse" title="Ellipse"><i data-lucide="circle"></i></button>
+          <button type="button" data-quick-tool="triangle" title="Triangle"><i data-lucide="triangle"></i></button>
+          <input type="color" id="quick-color" value="#111827" title="Stroke colour">
+          <input type="color" id="quick-fill-color" value="#bae6fd" title="Fill colour">
+          <label class="wb-check"><input type="checkbox" id="quick-fill"> Fill</label>
+          <label class="wb-size">Size <input type="range" id="quick-size" min="1" max="40" value="3"></label>
+          <button type="button" id="quick-undo" title="Undo"><i data-lucide="undo-2"></i></button>
+          <button type="button" id="quick-redo" title="Redo"><i data-lucide="redo-2"></i></button>
+          <button type="button" id="quick-clear" title="Clear"><i data-lucide="trash-2"></i></button>
+        </div>
+        <div class="wb-canvas-wrap quick"><canvas id="quick-draw-canvas" width="1600" height="1000" aria-label="Quick drawing canvas"></canvas></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-with-icon" data-close="whiteboard-modal"><i data-lucide="x"></i> Cancel</button>
+          <button type="button" class="btn btn-primary btn-with-icon" id="quick-insert"><i data-lucide="plus" aria-hidden="true"></i> Insert into book</button>
         </div>
       </div>
     </div>

@@ -99,7 +99,12 @@ const NAMES = [
   'case-upper',
   'case-lower',
   'arrow-up',
-  'arrow-down'
+  'arrow-down',
+  'square',
+  'circle',
+  'triangle',
+  'shapes',
+  'file-image'
 ];
 
 const icons = {};

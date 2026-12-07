@@ -3,6 +3,7 @@ import { requireAuth, wireSignOut, currentUser } from '../core/guard.js';
 import { initUI, refreshIcons, markReady } from '../core/ui.js';
 import { toast } from '../core/toast.js';
 import { initMediaManager } from '../core/media-manager.js';
+import { initWhiteboards, openQuickDraw, openWhiteboards, closeWhiteboards } from '../media/whiteboards.js';
 import { initSelectionBubble } from '../core/selection-bubble.js';
 import { initFindReplace } from '../core/find-replace.js';
 import { htmlToDocxBlob } from '../../vendor/html-to-docx-lite.js';
@@ -663,7 +664,10 @@ function wireToolbar() {
   });
 
   document.getElementById('insert-image').addEventListener('click', () => switchTab('image'));
-  document.getElementById('insert-drawing').addEventListener('click', () => switchTab('drawing'));
+  document.getElementById('insert-drawing').addEventListener('click', () => {
+    rememberSelection();
+    openQuickDraw();
+  });
   document.getElementById('insert-table').addEventListener('click', () => {
     const rows = ['', '', ''];
     const cells = '<td style="border:1px solid #cbd5e1;padding:8px;">&nbsp;</td>'.repeat(3);
@@ -1124,7 +1128,11 @@ function wireExport() {
           subtitle: project.subtitle || '',
           body,
           language: project.language || 'en',
-          generatedAt: data.generated_at || new Date().toISOString()
+          generatedAt: data.generated_at || new Date().toISOString(),
+          publisher: project.publisher || '',
+          edition: project.edition || '',
+          publicationYear: project.publication_year || null,
+          isbn: project.isbn || ''
         });
 
         if (fmt === 'html') {
@@ -1144,7 +1152,11 @@ function wireExport() {
             subtitle: project.subtitle || '',
             body: printableBody,
             language: project.language || 'en',
-            generatedAt: data.generated_at || new Date().toISOString()
+            generatedAt: data.generated_at || new Date().toISOString(),
+            publisher: project.publisher || '',
+            edition: project.edition || '',
+            publicationYear: project.publication_year || null,
+            isbn: project.isbn || ''
           });
           const w = window.open('', '_blank', 'width=800,height=600');
           if (w) {
@@ -1156,7 +1168,12 @@ function wireExport() {
           }
         } else if (fmt === 'docx') {
           try {
-            const docxBody = `<h1>${escapeHtml(title)}</h1>${author ? `<p><em>by ${escapeHtml(author)}</em></p>` : ''}${body}`;
+            const pubMeta = [
+              project.publisher ? `<p>${escapeHtml(project.publisher)}</p>` : '',
+              [project.edition, project.publication_year].filter(Boolean).map(escapeHtml).join(' · ') ? `<p>${[project.edition, project.publication_year].filter(Boolean).map(escapeHtml).join(' · ')}</p>` : '',
+              project.isbn ? `<p>ISBN ${escapeHtml(project.isbn)}</p>` : ''
+            ].join('');
+            const docxBody = `<h1>${escapeHtml(title)}</h1>${author ? `<p><em>by ${escapeHtml(author)}</em></p>` : ''}${pubMeta}${body}`;
             const blob = htmlToDocxBlob(docxBody, title);
             downloadBlob(blob, `${name}.docx`, blob.type);
           } catch (e) {
@@ -1188,8 +1205,64 @@ function downloadBlob(content, filename, type){
 
 /* ---------- Keyboard / focus ---------- */
 
+function insertWhiteboardImage(dataUrl, alt = 'Whiteboard') {
+  if (!dataUrl) return;
+  const editor = contentEl();
+  const html = `<img src="${escapeHtml(dataUrl)}" alt="${escapeHtml(alt)}" style="max-width:100%;">`;
+  editor.focus();
+  let target = state.savedRange;
+  if (!target || !editor.contains(target.startContainer)) {
+    target = document.createRange();
+    target.selectNodeContents(editor);
+    target.collapse(false);
+  }
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(target.cloneRange());
+  document.execCommand('insertHTML', false, html);
+  rememberSelection();
+  markUnsaved();
+}
+
+function rangeAtPoint(x, y) {
+  if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+  if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(x, y);
+    if (!pos) return null;
+    const range = document.createRange();
+    range.setStart(pos.offsetNode, pos.offset);
+    range.collapse(true);
+    return range;
+  }
+  return null;
+}
+
 function wireEditingBehaviour() {
   const editor = contentEl();
+
+  editor.addEventListener('dragover', (event) => {
+    const data = event.dataTransfer;
+    const types = data ? Array.from(data.types || []) : [];
+    if (types.includes('text/html') || types.includes('text/plain') || types.includes('text/uri-list')) event.preventDefault();
+  });
+  editor.addEventListener('drop', (event) => {
+    const data = event.dataTransfer;
+    if (!data) return;
+    const html = data.getData('text/html') || '';
+    const plain = data.getData('text/plain') || data.getData('text/uri-list') || '';
+    const isImage = /<img\b/i.test(html) || /^data:image\//i.test(plain.trim());
+    if (!isImage) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const range = rangeAtPoint(event.clientX, event.clientY);
+    if (range) {
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    if (html.includes('<img')) insertHtml(html);
+    else insertHtml(`<img src="${escapeHtml(plain.trim())}" alt="Whiteboard drawing" style="max-width:100%;">`);
+  });
 
   editor.addEventListener('input', () => {
     clearHighlights();
@@ -1464,6 +1537,8 @@ async function init() {
   try { initFindReplace(document.getElementById('search-bar'), document.getElementById('search-input'), document.getElementById('search-prev'), document.getElementById('search-next'), document.getElementById('search-close')); } catch(e) {}
   wireEditingBehaviour();
   wireEditorNav();
+  initWhiteboards({ insertImage: insertWhiteboardImage });
+  if (location.hash === '#whiteboards') openWhiteboards();
   document.addEventListener('click', closeNavigatorMenus);
   wireZen();
   editorModalClose();
@@ -1495,6 +1570,7 @@ function wireEditorNav() {
   if (chaptersNav) {
     chaptersNav.addEventListener('click', (event) => {
       event.preventDefault();
+      closeWhiteboards();
       const sidebar = document.getElementById('editor-sidebar');
       if (sidebar && sidebar.classList.contains('collapsed')) {
         sidebar.classList.remove('collapsed');

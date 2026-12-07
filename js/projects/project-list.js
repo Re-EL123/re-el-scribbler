@@ -1639,7 +1639,7 @@ function wireWizard() {
 
 /* ---------- Book details ---------- */
 
-const BOOK_EDIT_FIELDS = ['title', 'author_name', 'subtitle', 'description'];
+const BOOK_EDIT_FIELDS = ['title', 'author_name', 'subtitle', 'description', 'publisher', 'edition', 'publication_year', 'isbn'];
 
 function openBookModal(project) {
   if (!project) return;
@@ -1715,6 +1715,10 @@ function wireBookModal() {
         method: 'PATCH',
         body: {
           ...values,
+          publisher: values.publisher?.trim() || null,
+          edition: values.edition?.trim() || null,
+          publication_year: values.publication_year?.trim() ? Number(values.publication_year) : null,
+          isbn: values.isbn?.trim() || null,
           status: document.getElementById('book-edit-status').value,
           target_word_count: targetValue ? Number(targetValue) : null
         }

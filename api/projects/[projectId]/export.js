@@ -77,6 +77,10 @@ export default withApi(async (req, res) => {
         title: project.title,
         subtitle: project.subtitle,
         author_name: project.author_name,
+        publisher: project.publisher || '',
+        edition: project.edition || '',
+        publication_year: project.publication_year || null,
+        isbn: project.isbn || '',
         language: project.language,
         word_count: project.word_count
       },

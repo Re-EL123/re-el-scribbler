@@ -172,10 +172,25 @@ export function htmlToMarkdown(html) {
 
 /* ---------- Full standalone HTML ---------- */
 
-export function buildFullHtml({ title, author, subtitle, body, language = 'en', generatedAt = new Date().toISOString() }) {
+export function buildFullHtml({
+  title,
+  author,
+  subtitle,
+  body,
+  language = 'en',
+  generatedAt = new Date().toISOString(),
+  publisher = '',
+  edition = '',
+  publicationYear = null,
+  isbn = ''
+}) {
   const safeTitle = escapeHtml(title || 'Untitled');
   const safeAuthor = escapeHtml(author || '');
   const safeSubtitle = escapeHtml(subtitle || '');
+  const safePublisher = escapeHtml(publisher || '');
+  const safeEdition = escapeHtml(edition || '');
+  const safeIsbn = escapeHtml(isbn || '');
+  const safeYear = publicationYear ? escapeHtml(String(publicationYear)) : '';
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(language || 'en')}">
 <head>
@@ -184,6 +199,9 @@ export function buildFullHtml({ title, author, subtitle, body, language = 'en', 
   <meta name="generator" content="Re-EL Scribbler">
   <meta name="date" content="${escapeHtml(generatedAt)}">
   ${safeAuthor ? `<meta name="author" content="${safeAuthor}">` : ''}
+  ${safePublisher ? `<meta name="citation_publisher" content="${safePublisher}">` : ''}
+  ${safeYear ? `<meta name="citation_publication_date" content="${safeYear}">` : ''}
+  ${safeIsbn ? `<meta name="citation_isbn" content="${safeIsbn}">` : ''}
   <title>${safeTitle}</title>
   <style>
     :root { color-scheme: light; }
@@ -209,6 +227,9 @@ export function buildFullHtml({ title, author, subtitle, body, language = 'en', 
     <h1>${safeTitle}</h1>
     ${safeSubtitle ? `<p><em>${safeSubtitle}</em></p>` : ''}
     ${safeAuthor ? `<p><em>by ${safeAuthor}</em></p>` : ''}
+    ${safePublisher ? `<p>${safePublisher}</p>` : ''}
+    ${[safeEdition, safeYear].filter(Boolean).join(' · ') ? `<p>${[safeEdition, safeYear].filter(Boolean).join(' · ')}</p>` : ''}
+    ${safeIsbn ? `<p>ISBN ${safeIsbn}</p>` : ''}
   </section>
   ${body || ''}
 </body>

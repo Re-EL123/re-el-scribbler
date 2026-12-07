@@ -5,6 +5,7 @@ import { toast } from '../core/toast.js';
 import { initMediaManager } from '../core/media-manager.js';
 import { initWhiteboards, openQuickDraw, openWhiteboards, closeWhiteboards } from '../media/whiteboards.js';
 import { openImageEditor } from '../media/image-editor.js';
+import { openTableEditor, openTableCreate } from '../media/table-editor.js';
 import { initSelectionBubble } from '../core/selection-bubble.js';
 import { initFindReplace } from '../core/find-replace.js';
 import { htmlToDocxBlob } from '../../vendor/html-to-docx-lite.js';
@@ -24,6 +25,7 @@ const state = {
   saving: false,
   saveTimer: null,
   selectedImage: null,
+  selectedTable: null,
   searchMatches: [],
   searchIndex: -1,
   savedRange: null,
@@ -670,12 +672,7 @@ function wireToolbar() {
     openQuickDraw();
   });
   document.getElementById('insert-table').addEventListener('click', () => {
-    const rows = ['', '', ''];
-    const cells = '<td style="border:1px solid #cbd5e1;padding:8px;">&nbsp;</td>'.repeat(3);
-    const table = `<table style="border-collapse:collapse;width:100%;margin:1rem 0;"><tbody>${rows
-      .map(() => `<tr>${cells}</tr>`)
-      .join('')}</tbody></table><p><br></p>`;
-    insertHtml(table);
+    openTableCreate({ insert: insertHtml });
   });
 
   document.getElementById('search-btn').addEventListener('click', toggleSearch);
@@ -714,7 +711,7 @@ function switchTab(tab) {
   document.querySelectorAll('.inspector-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
   });
-  ['page', 'text', 'image', 'drawing'].forEach((name) => {
+  ['page', 'text', 'image', 'drawing', 'table'].forEach((name) => {
     const panel = document.getElementById(`inspector-${name}`);
     if (panel) panel.style.display = name === tab ? 'flex' : 'none';
   });
@@ -796,6 +793,21 @@ function wireImageEditor() {
       return;
     }
     openImageEditor(state.selectedImage, { onApply: applyImageEdit });
+  });
+}
+
+function wireTableEditor() {
+  document.getElementById('table-edit-btn')?.addEventListener('click', () => {
+    let table = state.selectedTable;
+    if (!table || !contentEl().contains(table)) table = contentEl().querySelector('table');
+    if (!table) {
+      toast('Click a table in the document first.', 'warning');
+      return;
+    }
+    openTableEditor(table, { onChange: markUnsaved });
+  });
+  document.getElementById('table-insert-btn')?.addEventListener('click', () => {
+    openTableCreate({ insert: insertHtml });
   });
 }
 
@@ -1295,6 +1307,12 @@ function wireEditingBehaviour() {
   document.addEventListener('selectionchange', rememberSelection);
 
   editor.addEventListener('click', (e) => {
+    const table = e.target.closest('table');
+    if (table) {
+      state.selectedTable = table;
+      switchTab('table');
+      return;
+    }
     if (e.target.tagName === 'IMG') {
       state.selectedImage = e.target;
       document.getElementById('image-width').value = parseInt(e.target.style.width, 10) || '';
@@ -1546,6 +1564,7 @@ async function init() {
   wireToolbar();
   wireInspector();
   wireImageEditor();
+  wireTableEditor();
   wireStructure();
   wireChapterModal();
   wireSectionModal();

@@ -113,7 +113,13 @@ const NAMES = [
   'image-down',
   'wand-sparkles',
   'refresh-cw',
-  'paint-bucket'
+  'paint-bucket',
+  'table-properties',
+  'rows-3',
+  'merge',
+  'split',
+  'grip-horizontal',
+  'grip-vertical'
 ];
 
 const icons = {};

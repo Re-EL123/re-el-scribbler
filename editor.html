@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="css/editor-enhancements.css">
   <link rel="stylesheet" href="css/whiteboards.css">
   <link rel="stylesheet" href="css/image-editor.css">
+  <link rel="stylesheet" href="css/table-editor.css">
   <link rel="modulepreload" href="js/core/ui.js">
   <link rel="modulepreload" href="vendor/lucide-subset.js">
 </head>
@@ -297,6 +298,7 @@
           <button class="inspector-tab" data-tab="text"><i data-lucide="type"></i> Text</button>
           <button class="inspector-tab" data-tab="image"><i data-lucide="image"></i> Image</button>
           <button class="inspector-tab" data-tab="drawing"><i data-lucide="pen-tool"></i> Drawing</button>
+          <button class="inspector-tab" data-tab="table"><i data-lucide="table-2"></i> Table</button>
         </div>
         <div class="inspector-content" id="inspector-page">
           <h4><i data-lucide="layout-template"></i> Page Settings</h4>
@@ -390,6 +392,13 @@
             <button class="btn btn-secondary btn-with-icon" id="draw-clear"><i data-lucide="trash-2"></i> Clear</button>
             <button class="btn btn-primary btn-with-icon" id="draw-insert"><i data-lucide="check"></i> Insert</button>
           </div>
+        </div>
+
+        <div class="inspector-content" id="inspector-table" style="display: none;">
+          <h4><i data-lucide="table-2"></i> Table</h4>
+          <button type="button" class="btn btn-primary btn-full btn-with-icon" id="table-edit-btn"><i data-lucide="table-properties"></i> Edit Selected Table</button>
+          <button type="button" class="btn btn-secondary btn-full btn-with-icon" id="table-insert-btn"><i data-lucide="table-2"></i> Insert New Table</button>
+          <p class="inspector-hint">Click a table in the document, then edit rows, columns, cells, merges and table styling.</p>
         </div>
       </aside>
     </div>
@@ -603,6 +612,70 @@
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-close="confirm-modal">Cancel</button>
           <button type="button" class="btn btn-primary" id="confirm-action-btn">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="table-editor-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="table-editor-title" style="display: none;">
+    <div class="modal-backdrop" data-close="table-editor-modal"></div>
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2 id="table-editor-title">Edit Table</h2>
+        <button type="button" class="modal-close" data-close="table-editor-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body table-editor-body">
+        <div class="table-editor-info">
+          <strong id="table-editor-info">0 rows × 0 columns</strong>
+          <span id="table-cell-info">Click a cell to select it.</span>
+        </div>
+        <div class="table-editor-toolbar">
+          <button type="button" id="table-row-above" class="btn btn-secondary btn-with-icon"><i data-lucide="rows-3"></i> Row above</button>
+          <button type="button" id="table-row-below" class="btn btn-secondary btn-with-icon"><i data-lucide="rows-3"></i> Row below</button>
+          <button type="button" id="table-col-left" class="btn btn-secondary btn-with-icon"><i data-lucide="columns-3"></i> Column left</button>
+          <button type="button" id="table-col-right" class="btn btn-secondary btn-with-icon"><i data-lucide="columns-3"></i> Column right</button>
+          <button type="button" id="table-row-delete" class="btn btn-secondary">Delete row</button>
+          <button type="button" id="table-col-delete" class="btn btn-secondary">Delete column</button>
+          <span class="wb-sep"></span>
+          <button type="button" id="table-cell-clear" class="btn btn-secondary">Clear cell</button>
+          <button type="button" id="table-cell-delete" class="btn btn-secondary">Delete cell</button>
+          <button type="button" id="table-merge-right" class="btn btn-secondary btn-with-icon"><i data-lucide="merge"></i> Merge right</button>
+          <button type="button" id="table-merge-down" class="btn btn-secondary btn-with-icon"><i data-lucide="merge"></i> Merge down</button>
+          <button type="button" id="table-split" class="btn btn-secondary btn-with-icon"><i data-lucide="split"></i> Split cell</button>
+          <span class="wb-sep"></span>
+          <button type="button" id="table-add-header" class="btn btn-secondary">Make header row</button>
+          <button type="button" id="table-align-left" class="btn btn-secondary" title="Align left"><i data-lucide="align-left"></i></button>
+          <button type="button" id="table-align-center" class="btn btn-secondary" title="Align center"><i data-lucide="align-center"></i></button>
+          <button type="button" id="table-align-right" class="btn btn-secondary" title="Align right"><i data-lucide="align-right"></i></button>
+          <button type="button" id="table-bold" class="btn btn-secondary">Bold</button>
+          <label class="wb-check">Cell fill <input type="color" id="table-cell-color" value="#ffffff"></label>
+          <button type="button" id="table-delete" class="btn btn-secondary danger">Delete table</button>
+        </div>
+        <div class="table-editor-preview" id="table-editor-preview"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="table-editor-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary btn-with-icon" id="table-editor-apply"><i data-lucide="check"></i> Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="table-create-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="table-create-title" style="display: none;">
+    <div class="modal-backdrop" data-close="table-create-modal"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="table-create-title">Insert Table</h2>
+        <button type="button" class="modal-close" data-close="table-create-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group"><label for="table-create-rows">Rows</label><input type="number" id="table-create-rows" class="form-control" min="1" max="30" value="3"></div>
+          <div class="form-group"><label for="table-create-cols">Columns</label><input type="number" id="table-create-cols" class="form-control" min="1" max="12" value="3"></div>
+        </div>
+        <label class="wb-check"><input type="checkbox" id="table-create-header" checked> First row is a header</label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="table-create-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary btn-with-icon" id="table-create"><i data-lucide="table-2"></i> Insert table</button>
         </div>
       </div>
     </div>

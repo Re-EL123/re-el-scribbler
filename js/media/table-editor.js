@@ -342,6 +342,28 @@ export function closeTableCreate() {
   onInsert = null;
 }
 
+export function applyTableAction(tableElement, action) {
+  if (!tableElement || !tableElement.isConnected) return;
+  wireOnce();
+  const previousTable = table;
+  const previousCell = selectedCell;
+  table = tableElement;
+  selectedCell = { row: 0, col: 0 };
+  const actions = {
+    row: () => insertRow('below'),
+    column: () => insertColumn('right'),
+    delete: () => {
+      const wrapper = table?.closest('.media-wrapper');
+      if (wrapper) wrapper.remove();
+      else table?.remove();
+      table = null;
+    }
+  };
+  actions[action]?.();
+  if (table !== null) { table = previousTable; selectedCell = previousCell; }
+  if (onChange) onChange();
+}
+
 export function initTableEditor(opts = {}) {
   wireOnce();
   if (opts.onChange) onChange = opts.onChange;

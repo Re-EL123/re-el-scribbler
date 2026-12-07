@@ -6,7 +6,7 @@ import { showAssistantResult } from '../core/selection-bubble.js';
 import { initMediaManager } from '../core/media-manager.js';
 import { initWhiteboards, openQuickDraw, openWhiteboards, closeWhiteboards } from '../media/whiteboards.js';
 import { openImageEditor } from '../media/image-editor.js';
-import { openTableEditor, openTableCreate } from '../media/table-editor.js';
+import { openTableEditor, openTableCreate, applyTableAction, initTableEditor } from '../media/table-editor.js';
 import { initSelectionBubble } from '../core/selection-bubble.js';
 import { initFindReplace } from '../core/find-replace.js';
 import { htmlToDocxBlob } from '../../vendor/html-to-docx-lite.js';
@@ -27,6 +27,7 @@ const state = {
   saveTimer: null,
   selectedImage: null,
   selectedTable: null,
+  mediaManager: null,
   searchMatches: [],
   searchIndex: -1,
   savedRange: null,
@@ -509,6 +510,7 @@ async function selectDocument(docId) {
     const { document: doc } = await api(`/projects/${projectId}/documents`, { params: { id: docId } });
     state.activeRevision = doc.revision;
     contentEl().innerHTML = doc.content_json?.html || '<p></p>';
+    state.mediaManager?.refresh();
     updateWordCount();
     setSaveStatus('Saved', 'status-saved');
     setSyncStatus('Synced');
@@ -852,7 +854,66 @@ function wireLiveProofread() {
   });
 }
 
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Could not load that image'));
+    image.src = src;
+  });
+}
+
+async function transformInlineImage(image, action) {
+  const source = await loadImageElement(image.src);
+  const width = source.naturalWidth;
+  const height = source.naturalHeight;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (action === 'image-rotate-left' || action === 'image-rotate-right') {
+    canvas.width = height;
+    canvas.height = width;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(action === 'image-rotate-left' ? -Math.PI / 2 : Math.PI / 2);
+    ctx.drawImage(source, -width / 2, -height / 2);
+  } else {
+    canvas.width = width;
+    canvas.height = height;
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(action === 'image-flip-h' ? -1 : 1, action === 'image-flip-v' ? -1 : 1);
+    ctx.drawImage(source, -width / 2, -height / 2);
+  }
+  return canvas.toDataURL('image/png');
+}
+
+function handleInlineMediaAction(action, wrapper) {
+  const media = wrapper.querySelector('.media');
+  if (media?.tagName === 'TABLE') {
+    if (action === 'table-edit') return openTableEditor(media, { onChange: markUnsaved });
+    return applyTableAction(media, action.replace('table-', ''));
+  }
+  const image = media?.tagName === 'IMG' ? media : wrapper.querySelector('img');
+  if (!image) return;
+  if (action === 'image-edit' || action === 'image-crop') {
+    state.selectedImage = image;
+    return openImageEditor(image, { onApply: applyImageEdit });
+  }
+  if (action === 'image-delete') {
+    wrapper.remove();
+    markUnsaved();
+    return;
+  }
+  transformInlineImage(image, action)
+    .then((dataUrl) => {
+      image.src = dataUrl;
+      image.style.maxWidth = '100%';
+      state.selectedImage = image;
+      markUnsaved();
+    })
+    .catch((err) => toast(err.message || 'Could not transform image', 'error'));
+}
+
 function wireTableEditor() {
+  initTableEditor({ onChange: markUnsaved, onInsert: insertHtml });
   document.getElementById('table-edit-btn')?.addEventListener('click', () => {
     let table = state.selectedTable;
     if (!table || !contentEl().contains(table)) table = contentEl().querySelector('table');
@@ -1309,6 +1370,7 @@ function insertWhiteboardImage(dataUrl, alt = 'Whiteboard') {
   sel.removeAllRanges();
   sel.addRange(target.cloneRange());
   document.execCommand('insertHTML', false, html);
+  state.mediaManager?.refresh();
   rememberSelection();
   markUnsaved();
 }
@@ -1650,7 +1712,7 @@ async function init() {
     setSaveStatus('No chapters', 'status-unsaved');
   }
 
-  initMediaManager(contentEl());
+  state.mediaManager = initMediaManager(contentEl(), { onAction: handleInlineMediaAction, onChange: markUnsaved });
   initSelectionBubble(contentEl(), async (payload) => {
     try {
       const res = await api('/assistant', { method: 'POST', body: payload });

@@ -120,6 +120,37 @@ body.zen .canvas-container {
 .media-handle.tl { left: 0; top: 0; cursor: nwse-resize; }
 .media-handle.move { left: 50%; top: 0; cursor: move; margin-top: -16px; }
 
+.media-inline-toolbar {
+  position: absolute;
+  left: 50%;
+  top: -52px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-md);
+  background: var(--color-charcoal);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.35);
+  white-space: nowrap;
+}
+
+.media-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-white);
+  cursor: pointer;
+}
+
+.media-action:hover { background: rgba(255, 255, 255, 0.16); }
+.media-action .lucide { width: 15px; height: 15px; }
+
 /* Selection bubble */
 .selection-bubble {
   position: fixed;
@@ -281,6 +312,17 @@ body.zen .canvas-container {
 .selection-actions { justify-content: flex-end; margin-top: 0.25rem; }
 
 .selection-actions .btn, .sp-tools .btn, .sp-refine .btn { padding: 0.4rem 0.7rem; font-size: 0.78rem; }
+
+.sp-dock-controls { display: inline-flex; gap: 0.15rem; margin-left: auto; margin-right: 0.5rem; }
+.sp-dock-controls button { padding: 0.1rem 0.3rem; border: 0; background: transparent; color: var(--color-slate-grey); cursor: pointer; font-size: 0.9rem; }
+.sp-dock-controls button:hover { color: var(--color-deep-sky-blue); }
+.sp-header[data-panel-handle] { cursor: move; }
+.selection-panel.panel-dragging { opacity: 0.9; box-shadow: 0 40px 90px rgba(15,23,42,0.45); }
+.selection-panel[data-dock="left"],
+.selection-panel[data-dock="right"] { top: 0 !important; bottom: 0; max-height: none; height: 100vh; border-radius: 0; width: min(94vw, 360px); }
+.selection-panel[data-dock="left"] { left: 0 !important; right: auto; border-right: 1px solid var(--color-light-grey); }
+.selection-panel[data-dock="right"] { right: 0 !important; left: auto; border-left: 1px solid var(--color-light-grey); }
+.selection-panel[data-dock="bottom"] { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0; width: auto; max-height: 42vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 
 .sp-ai-tools {
   display: flex;

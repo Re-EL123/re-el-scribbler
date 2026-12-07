@@ -28,8 +28,14 @@ export function initSelectionBubble(root, apiFn) {
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'AI suggestion');
   panel.innerHTML = `
-    <div class="sp-header">
+    <div class="sp-header" data-panel-handle>
       <span class="sp-title">AI suggestion</span>
+      <span class="sp-dock-controls">
+        <button type="button" data-act="dock-left" title="Dock left">◧</button>
+        <button type="button" data-act="dock-right" title="Dock right">◨</button>
+        <button type="button" data-act="dock-bottom" title="Dock bottom">▤</button>
+        <button type="button" data-act="float" title="Float panel">⤢</button>
+      </span>
       <button type="button" class="icon-btn" data-act="close" aria-label="Close">&times;</button>
     </div>
     <div class="sp-status" data-status role="status" aria-live="polite" hidden></div>
@@ -91,6 +97,64 @@ export function initSelectionBubble(root, apiFn) {
   const structuredEl = panel.querySelector('[data-structured]');
   let lastStructured = null;
   let lastAction = '';
+  const PANEL_KEY = 'scribbler.aiPanel';
+  let panelPos = null;
+  let panelDrag = null;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(PANEL_KEY) || 'null');
+    if (saved?.pos) panelPos = saved.pos;
+    if (saved?.dock) panel.dataset.dock = saved.dock;
+  } catch { /* ignore */ }
+
+  function savePanelPrefs() {
+    try {
+      localStorage.setItem(PANEL_KEY, JSON.stringify({ pos: panelPos, dock: panel.dataset.dock || '' }));
+    } catch { /* ignore */ }
+  }
+
+  function setDock(mode) {
+    if (mode === 'float') delete panel.dataset.dock;
+    else panel.dataset.dock = mode;
+    panel.style.left = '';
+    panel.style.top = '';
+    savePanelPrefs();
+    setStatus(mode === 'float' ? 'Panel floating.' : `Panel docked ${mode}.`);
+  }
+
+  function wirePanelDrag() {
+    const handle = panel.querySelector('[data-panel-handle]');
+    if (!handle) return;
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('button') || panel.dataset.dock) return;
+      event.preventDefault();
+      panelDrag = {
+        startX: event.clientX,
+        startY: event.clientY,
+        left: panel.offsetLeft,
+        top: panel.offsetTop
+      };
+      panel.classList.add('panel-dragging');
+      try { handle.setPointerCapture?.(event.pointerId); } catch { /* ignore */ }
+    });
+    handle.addEventListener('pointermove', (event) => {
+      if (!panelDrag) return;
+      const left = panelDrag.left + (event.clientX - panelDrag.startX);
+      const top = panelDrag.top + (event.clientY - panelDrag.startY);
+      panel.style.left = `${Math.max(0, Math.min(left, window.innerWidth - 120))}px`;
+      panel.style.top = `${Math.max(0, Math.min(top, window.innerHeight - 60))}px`;
+    });
+    const stop = () => {
+      if (!panelDrag) return;
+      panelPos = { left: panel.offsetLeft, top: panel.offsetTop };
+      panelDrag = null;
+      panel.classList.remove('panel-dragging');
+      savePanelPrefs();
+    };
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  }
+  wirePanelDrag();
 
   function getSelectionRange() {
     const sel = window.getSelection();
@@ -122,6 +186,12 @@ export function initSelectionBubble(root, apiFn) {
   }
 
   function placePanel(rect) {
+    if (panel.dataset.dock) { panel.style.left = ''; panel.style.top = ''; return; }
+    if (panelPos) {
+      panel.style.left = `${panelPos.left}px`;
+      panel.style.top = `${panelPos.top}px`;
+      return;
+    }
     const pw = panel.offsetWidth || 460;
     const ph = panel.offsetHeight || 320;
     let left = rect.left || 8;
@@ -130,6 +200,7 @@ export function initSelectionBubble(root, apiFn) {
     if (top + ph > window.innerHeight - 8) top = Math.max(8, (rect.top || 0) - ph - 8);
     panel.style.left = Math.max(8, left) + 'px';
     panel.style.top = Math.max(8, top) + 'px';
+    panelPos = { left: panel.offsetLeft, top: panel.offsetTop };
   }
 
   function hidePanel() { panel.classList.remove('show'); }
@@ -428,19 +499,21 @@ export function initSelectionBubble(root, apiFn) {
     const act = btn.dataset.act;
     const prompt = ACTION_PROMPTS[act] || 'Rephrase clearly and naturally:';
     hideBubble();
+    const rect = range?.getBoundingClientRect() || { left: 8, bottom: window.innerHeight / 2 };
+    // Open instantly so the user gets feedback while the request is in flight.
+    showPanel(rect, '', selectedText);
+    resultEl.placeholder = 'Generating suggestion...';
     setLoading(true, 'Generating...');
     try {
       const res = await callAI(prompt, { context: selectedText });
       if (!res) throw new Error('AI returned an empty suggestion');
-      const s2 = getSelectionRange();
-      const rect = range?.getBoundingClientRect() || s2?.range?.getBoundingClientRect() || { left: 8, bottom: window.innerHeight / 2 };
-      showPanel(rect, res, selectedText);
+      setSuggestion(res, { push: false });
+      setStatus('');
     } catch (err) {
-      // error already toasted; reopen with original text so user can try again
-      const rect = range?.getBoundingClientRect() || { left: 8, bottom: window.innerHeight / 2 };
-      showPanel(rect, selectedText, selectedText);
+      setSuggestion(selectedText, { push: false });
       setStatus(err.message || 'AI failed. You can edit manually or retry.', 'error');
     } finally {
+      resultEl.placeholder = 'AI suggestion...';
       setLoading(false);
     }
   });
@@ -449,6 +522,8 @@ export function initSelectionBubble(root, apiFn) {
     const btn = e.target.closest('button');
     if (!btn || btn.disabled) return;
     const act = btn.dataset.act;
+    if (act?.startsWith('dock-')) return setDock(act.slice(5));
+    if (act === 'float') return setDock('float');
     if (btn.dataset.aiTool) return runTool(btn.dataset.aiTool);
     if (act === 'close' || act === 'discard') return hidePanel();
     if (act === 'tools') {

@@ -142,24 +142,24 @@ export function initSelectionBubble(root, apiFn) {
 
   function clearVariants() { variantsEl.innerHTML = ''; }
 
-  async function requestAI(prompt, selected) {
+  async function requestAI(prompt, payload = {}) {
     if (!apiFn) throw new Error('AI assistant is not available');
-    const res = await apiFn({ prompt, context: selected });
+    const res = await apiFn({
+      prompt,
+      context: typeof payload === 'string' ? payload : payload.context || '',
+      current: typeof payload === 'string' ? '' : payload.current || ''
+    });
     const text = res?.result || res?.message || '';
     return String(text).trim();
   }
 
-  async function callAI(prompt, selected, { silent = false } = {}) {
+  async function callAI(prompt, payload = {}, { silent = false } = {}) {
     try {
-      return await requestAI(prompt, selected);
+      return await requestAI(prompt, payload);
     } catch (err) {
       if (!silent) toast(err.message || 'AI failed', 'error');
       throw err;
     }
-  }
-
-  function buildRefinePrompt(instruction, current) {
-    return `Refine the current suggestion according to the user's instruction. Return only the revised text, no explanation.\n\nOriginal selected text:\n${originalText}\n\nCurrent suggestion:\n${current}\n\nUser instruction:\n${instruction}`;
   }
 
   async function refine(instruction) {
@@ -172,7 +172,10 @@ export function initSelectionBubble(root, apiFn) {
     const current = currentSuggestion().trim() || originalText;
     setLoading(true, 'Refining...');
     try {
-      const text = await callAI(buildRefinePrompt(trimmed, current), originalText);
+      const text = await callAI(`Refine the current suggestion according to this instruction: ${trimmed}`, {
+        context: originalText,
+        current
+      });
       if (!text) throw new Error('AI returned an empty suggestion');
       setSuggestion(text, { push: true });
       setStatus('Suggestion updated.');
@@ -204,7 +207,7 @@ export function initSelectionBubble(root, apiFn) {
     setLoading(true, 'Generating variants...');
     try {
       const results = await Promise.allSettled(specs.map((spec) =>
-        callAI(`${spec.instruction} Return only the revised text.\n\nCurrent text:\n${base}`, originalText, { silent: true })
+        callAI(`${spec.instruction} Return only the revised text.`, { context: originalText, current: base }, { silent: true })
       ));
       const variants = results
         .map((result, index) => result.status === 'fulfilled'
@@ -309,7 +312,7 @@ export function initSelectionBubble(root, apiFn) {
     hideBubble();
     setLoading(true, 'Generating...');
     try {
-      const res = await callAI(`${prompt}\n\n${selectedText}`, selectedText);
+      const res = await callAI(prompt, { context: selectedText });
       if (!res) throw new Error('AI returned an empty suggestion');
       const s2 = getSelectionRange();
       const rect = range?.getBoundingClientRect() || s2?.range?.getBoundingClientRect() || { left: 8, bottom: window.innerHeight / 2 };

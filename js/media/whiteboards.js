@@ -34,7 +34,7 @@ function newBoard(title = `Whiteboard ${boards.length + 1}`) {
   const board = {
     id: `wb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     title,
-    strokes: [],
+    objects: [],
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   };
@@ -51,13 +51,13 @@ function selectBoard(id) {
   persistActive();
   activeBoard = boards.find((board) => board.id === id) || boards[0] || null;
   if (!activeBoard) activeBoard = newBoard('Whiteboard 1');
-  if (engine) engine.restore(activeBoard.strokes || []);
+  if (engine) engine.restore(activeBoard.objects || activeBoard.strokes || []);
   renderBoardList();
 }
 
 function persistActive() {
   if (!activeBoard || !engine) return;
-  activeBoard.strokes = engine.serialize().strokes;
+  activeBoard.objects = engine.serialize().objects;
   activeBoard.updated_at = new Date().toISOString();
   saveBoards();
 }
@@ -73,7 +73,7 @@ function renderBoardList() {
     <button type="button" class="wb-board-item ${board.id === activeBoard?.id ? 'active' : ''}" data-wb-board="${escapeHtml(board.id)}">
       <i data-lucide="shapes" aria-hidden="true"></i>
       <span>${escapeHtml(board.title)}</span>
-      <small>${board.strokes?.length || 0} strokes</small>
+      <small>${(board.objects || board.strokes || []).length} objects</small>
     </button>
   `).join('');
   list.querySelectorAll('[data-wb-board]').forEach((button) => {
@@ -127,6 +127,13 @@ function wireDrawingToolbar(engineInstance, prefix) {
   query('fill-color')?.addEventListener('input', (event) => engineInstance.setStyle({ fillColor: event.target.value }));
   query('fill')?.addEventListener('change', (event) => engineInstance.setStyle({ fill: event.target.checked }));
   query('size')?.addEventListener('input', (event) => engineInstance.setStyle({ strokeWidth: Number(event.target.value) || 3 }));
+  query('smart')?.addEventListener('change', (event) => engineInstance.setStyle({ smart: event.target.checked }));
+  query('grid')?.addEventListener('change', (event) => engineInstance.setStyle({ grid: event.target.checked }));
+  query('tolerance')?.addEventListener('input', (event) => engineInstance.setStyle({ tolerance: Number(event.target.value) || 24 }));
+  query('delete-object')?.addEventListener('click', () => engineInstance.deleteSelected());
+  query('duplicate-object')?.addEventListener('click', () => engineInstance.duplicateSelected());
+  query('bring-forward')?.addEventListener('click', () => engineInstance.bringForward());
+  query('send-backward')?.addEventListener('click', () => engineInstance.sendBackward());
   query('undo')?.addEventListener('click', () => engineInstance.undo());
   query('redo')?.addEventListener('click', () => engineInstance.redo());
   query('clear')?.addEventListener('click', () => engineInstance.clear());

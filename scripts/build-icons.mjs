@@ -112,7 +112,8 @@ const NAMES = [
   'flip-vertical',
   'image-down',
   'wand-sparkles',
-  'refresh-cw'
+  'refresh-cw',
+  'paint-bucket'
 ];
 
 const icons = {};

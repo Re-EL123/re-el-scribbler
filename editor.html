@@ -114,9 +114,12 @@
         </aside>
         <div class="wb-main">
           <div class="wb-toolbar">
-            <button type="button" data-wb-tool="pen" title="Pen"><i data-lucide="pen-tool"></i></button>
+            <button type="button" data-wb-tool="select" title="Select and move objects"><i data-lucide="move"></i></button>
+            <button type="button" data-wb-tool="pen" title="Smart pen — corrects shapes"><i data-lucide="pen-tool"></i></button>
             <button type="button" data-wb-tool="highlighter" title="Highlighter"><i data-lucide="highlighter"></i></button>
             <button type="button" data-wb-tool="eraser" title="Eraser"><i data-lucide="eraser"></i></button>
+            <button type="button" data-wb-tool="bucket" title="Paint bucket fill"><i data-lucide="paint-bucket"></i></button>
+            <button type="button" data-wb-tool="text" title="Add text"><i data-lucide="type"></i></button>
             <span class="wb-sep"></span>
             <button type="button" data-wb-tool="line" title="Line"><i data-lucide="minus"></i></button>
             <button type="button" data-wb-tool="arrow" title="Arrow"><i data-lucide="arrow-right"></i></button>
@@ -128,14 +131,21 @@
             <label title="Fill colour"><input type="color" id="wb-fill-color" value="#bae6fd"><span>Fill</span></label>
             <label class="wb-check"><input type="checkbox" id="wb-fill"> Fill shapes</label>
             <label class="wb-size">Size <input type="range" id="wb-size" min="1" max="40" value="3"></label>
+            <label class="wb-check"><input type="checkbox" id="wb-smart" checked> Smart</label>
+            <label class="wb-check"><input type="checkbox" id="wb-grid"> Grid</label>
+            <label class="wb-size">Fill tolerance <input type="range" id="wb-tolerance" min="5" max="120" value="24"></label>
             <span class="wb-sep"></span>
+            <button type="button" id="wb-delete-object" title="Delete selected object"><i data-lucide="trash-2"></i> Object</button>
+            <button type="button" id="wb-duplicate-object" title="Duplicate selected object"><i data-lucide="copy"></i></button>
+            <button type="button" id="wb-bring-forward" title="Bring selected object forward"><i data-lucide="arrow-up"></i></button>
+            <button type="button" id="wb-send-backward" title="Send selected object backward"><i data-lucide="arrow-down"></i></button>
             <button type="button" id="wb-undo" title="Undo"><i data-lucide="undo-2"></i></button>
             <button type="button" id="wb-redo" title="Redo"><i data-lucide="redo-2"></i></button>
             <button type="button" id="wb-clear" title="Clear board"><i data-lucide="trash-2"></i></button>
             <span class="wb-sep"></span>
             <button type="button" id="wb-rename" title="Rename">Rename</button>
-            <button type="button" id="wb-duplicate" title="Duplicate">Duplicate</button>
-            <button type="button" id="wb-delete" title="Delete">Delete</button>
+            <button type="button" id="wb-duplicate" title="Duplicate board">Duplicate</button>
+            <button type="button" id="wb-delete" title="Delete board">Delete</button>
             <button type="button" id="wb-download" title="Download PNG"><i data-lucide="download"></i> PNG</button>
             <button type="button" class="wb-primary" id="wb-insert" title="Insert into current book"><i data-lucide="plus"></i> Insert into book</button>
             <button type="button" draggable="true" id="wb-drag" title="Drag into the editor"><i data-lucide="file-image"></i> Drag to insert</button>
@@ -682,9 +692,12 @@
       </div>
       <div class="modal-body">
         <div class="wb-toolbar compact">
-          <button type="button" data-quick-tool="pen" title="Pen"><i data-lucide="pen-tool"></i></button>
+          <button type="button" data-quick-tool="select" title="Select object"><i data-lucide="move"></i></button>
+          <button type="button" data-quick-tool="pen" title="Smart pen"><i data-lucide="pen-tool"></i></button>
           <button type="button" data-quick-tool="highlighter" title="Highlighter"><i data-lucide="highlighter"></i></button>
           <button type="button" data-quick-tool="eraser" title="Eraser"><i data-lucide="eraser"></i></button>
+          <button type="button" data-quick-tool="bucket" title="Paint bucket"><i data-lucide="paint-bucket"></i></button>
+          <button type="button" data-quick-tool="text" title="Text"><i data-lucide="type"></i></button>
           <button type="button" data-quick-tool="line" title="Line"><i data-lucide="minus"></i></button>
           <button type="button" data-quick-tool="arrow" title="Arrow"><i data-lucide="arrow-right"></i></button>
           <button type="button" data-quick-tool="rect" title="Rectangle"><i data-lucide="square"></i></button>
@@ -693,6 +706,7 @@
           <input type="color" id="quick-color" value="#111827" title="Stroke colour">
           <input type="color" id="quick-fill-color" value="#bae6fd" title="Fill colour">
           <label class="wb-check"><input type="checkbox" id="quick-fill"> Fill</label>
+          <label class="wb-check"><input type="checkbox" id="quick-smart" checked> Smart</label>
           <label class="wb-size">Size <input type="range" id="quick-size" min="1" max="40" value="3"></label>
           <button type="button" id="quick-undo" title="Undo"><i data-lucide="undo-2"></i></button>
           <button type="button" id="quick-redo" title="Redo"><i data-lucide="redo-2"></i></button>

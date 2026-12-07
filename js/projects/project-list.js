@@ -1280,18 +1280,13 @@ async function loadProfile() {
   if (state.profileLoaded) return;
   state.profileLoaded = true;
   const form = document.getElementById('profile-form');
-  if (!CONFIG.FEATURES.profile) {
-    const user = currentUser() || {};
-    fillProfile({ display_name: user.display_name || 'Writer', email: user.email || '' });
-    return;
-  }
   try {
     const data = await api('/meta?resource=profile');
     fillProfile(data.profile);
   } catch (err) {
     const user = currentUser() || {};
     fillProfile({ display_name: user.display_name || 'Writer', email: user.email || '' });
-    setFormStatus(form, 'Profile editing needs the latest API deployment.', 'error');
+    setFormStatus(form, err.message || 'Could not load your profile. You can still edit and retry.', 'error');
   }
 }
 
@@ -1316,10 +1311,6 @@ function wireProfile() {
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!CONFIG.FEATURES.profile) {
-      setFormStatus(form, 'Profile editing will be available after the next deployment.', 'error');
-      return;
-    }
     const name = input.value.trim();
     const errors = validateDisplayName(name).errors;
     setFieldError(form, 'display_name', errors);

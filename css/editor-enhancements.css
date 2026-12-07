@@ -86,6 +86,8 @@ body.zen .canvas-container {
   user-select: none;
 }
 
+.media-wrapper.dragging { z-index: 10; }
+
 .media-wrapper.selected {
   outline: 2px solid var(--color-deep-sky-blue);
   outline-offset: 4px;

@@ -146,20 +146,20 @@ export function initMediaManager(root, opts = {}) {
     if (handle && wrapper && wrapper.classList.contains('selected')) {
       resizing = handle.dataset.dir === 'move' ? 'move' : handle.dataset.dir;
       dragging = wrapper;
-      const rect = wrapper.getBoundingClientRect();
       startX = event.clientX; startY = event.clientY;
-      startLeft = rect.left; startTop = rect.top;
-      startW = rect.width; startH = rect.height;
+      startLeft = parseFloat(wrapper.style.left) || 0; startTop = parseFloat(wrapper.style.top) || 0;
+      startW = wrapper.offsetWidth; startH = wrapper.offsetHeight;
+      wrapper.classList.add('dragging');
       event.preventDefault();
       event.stopPropagation();
     } else if (wrapper) {
       if (!wrapper.classList.contains('selected')) select(wrapper);
       dragging = wrapper;
-      const rect = wrapper.getBoundingClientRect();
       startX = event.clientX; startY = event.clientY;
-      startLeft = rect.left; startTop = rect.top;
-      startW = rect.width; startH = rect.height;
+      startLeft = parseFloat(wrapper.style.left) || 0; startTop = parseFloat(wrapper.style.top) || 0;
+      startW = wrapper.offsetWidth; startH = wrapper.offsetHeight;
       resizing = 'move';
+      wrapper.classList.add('dragging');
       event.preventDefault();
       event.stopPropagation();
     }
@@ -171,7 +171,9 @@ export function initMediaManager(root, opts = {}) {
     const dy = event.clientY - startY;
     const media = dragging.querySelector('.media');
     if (resizing === 'move') {
-      dragging.style.position = dragging.style.position || 'absolute';
+      // Relative offsets keep the element in document flow so it scrolls with
+      // the page instead of floating at fixed viewport coordinates.
+      dragging.style.position = 'relative';
       dragging.style.left = `${startLeft + dx}px`;
       dragging.style.top = `${startTop + dy}px`;
     } else {
@@ -189,7 +191,10 @@ export function initMediaManager(root, opts = {}) {
   }
 
   function endDrag() {
-    if (dragging) onChange?.('transform');
+    if (dragging) {
+      dragging.classList.remove('dragging');
+      onChange?.('transform');
+    }
     dragging = null;
     resizing = null;
   }

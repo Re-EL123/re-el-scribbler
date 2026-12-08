@@ -138,3 +138,6 @@
 .image-editor-controls label { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--color-slate-grey); }
 .image-editor-controls input[type="range"] { flex: 1; }
 .image-editor-controls input[type="number"] { max-width: 100px; }
+.image-btn-row { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.image-btn-row .btn { flex: 1; font-size: 0.75rem; white-space: nowrap; }
+.image-editor-controls fieldset { min-width: 260px; }

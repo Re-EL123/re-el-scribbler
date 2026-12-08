@@ -780,10 +780,11 @@ function wireInspector() {
   wireDrawing();
 }
 
-function applyImageEdit(dataUrl, imageElement) {
+function applyImageEdit(dataUrl, imageElement, style = {}) {
   if (!dataUrl || !imageElement) return;
   imageElement.src = dataUrl;
   imageElement.style.maxWidth = '100%';
+  Object.assign(imageElement.style, style);
   state.selectedImage = imageElement;
   markUnsaved();
   toast('Image updated.', 'success');

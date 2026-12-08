@@ -737,13 +737,68 @@
 
         <div class="image-editor-controls">
           <fieldset>
-            <legend><i data-lucide="wand-sparkles"></i> Adjustments</legend>
+            <legend><i data-lucide="wand-sparkles"></i> Adjust & Auto-Adjust</legend>
             <label>Brightness <input type="range" id="image-brightness" min="30" max="200" value="100"></label>
             <label>Contrast <input type="range" id="image-contrast" min="30" max="200" value="100"></label>
+            <label>Highlights <input type="range" id="image-highlights" min="-100" max="100" value="0"></label>
+            <label>Shadows <input type="range" id="image-shadows" min="-100" max="100" value="0"></label>
             <label>Saturation <input type="range" id="image-saturate" min="0" max="200" value="100"></label>
+            <label>Sharpness <input type="range" id="image-sharpen" min="0" max="100" value="0"></label>
             <label>Grayscale <input type="range" id="image-grayscale" min="0" max="100" value="0"></label>
             <label>Blur <input type="range" id="image-blur" min="0" max="20" value="0"></label>
-            <button type="button" id="image-apply-adjust" class="btn btn-secondary btn-with-icon"><i data-lucide="check"></i> Apply adjustments</button>
+            <label>Apply to
+              <select id="image-target" class="form-control">
+                <option value="whole">Whole image</option>
+                <option value="foreground">Foreground</option>
+                <option value="background">Background</option>
+              </select>
+            </label>
+            <div class="image-btn-row">
+              <button type="button" id="image-auto-adjust" class="btn btn-secondary">Auto-adjust</button>
+              <button type="button" id="image-apply-adjust" class="btn btn-secondary btn-with-icon"><i data-lucide="check"></i> Apply edits</button>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend><i data-lucide="scan"></i> Shape, Crop & Perspective</legend>
+            <label>Shape
+              <select id="image-shape" class="form-control">
+                <option value="none">Rectangle</option>
+                <option value="rounded">Rounded</option>
+                <option value="circle">Circle</option>
+                <option value="triangle">Triangle</option>
+                <option value="hexagon">Hexagon</option>
+              </select>
+            </label>
+            <label>Corner radius <input type="range" id="image-radius" min="0" max="120" value="16"></label>
+            <button type="button" id="image-smart-crop" class="btn btn-secondary">Smart crop</button>
+            <button type="button" id="image-perspective" class="btn btn-secondary" aria-pressed="false">Perspective: drag corners</button>
+            <p class="inspector-hint">Use Crop above for manual trim and aspect presets; drag the four corners when perspective is on.</p>
+          </fieldset>
+          <fieldset>
+            <legend><i data-lucide="sparkles"></i> Focus, Effects & Shadows</legend>
+            <label>Background blur <input type="range" id="image-bg-blur" min="0" max="20" value="0"></label>
+            <label class="wb-check"><input type="checkbox" id="image-auto-focus"> Auto Focus sharpen</label>
+            <label class="wb-check"><input type="checkbox" id="image-face-retouch"> Face/skin retouch</label>
+            <label>Filter
+              <select id="image-filter" class="form-control">
+                <option value="none">None</option>
+                <option value="sepia">Sepia</option>
+                <option value="vintage">Vintage</option>
+                <option value="cool">Cool</option>
+                <option value="warm">Warm</option>
+                <option value="mono">Black & white</option>
+                <option value="duotone">Duotone</option>
+              </select>
+            </label>
+            <label>Duotone A <input type="color" id="image-duo-a" value="#2563eb"></label>
+            <label>Duotone B <input type="color" id="image-duo-b" value="#f472b6"></label>
+            <label>Shadow
+              <select id="image-shadow" class="form-control">
+                <option value="none">None</option>
+                <option value="drop">Drop shadow</option>
+                <option value="3d">3D shadow</option>
+              </select>
+            </label>
           </fieldset>
           <fieldset>
             <legend><i data-lucide="move"></i> Resize</legend>

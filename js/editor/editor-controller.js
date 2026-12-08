@@ -209,6 +209,39 @@ function restoreSelection() {
   sel.addRange(state.savedRange);
 }
 
+function applyTextStyle(value) {
+  const block = currentEditorBlock();
+  if (value === 'caption') {
+    exec('formatBlock', 'p');
+    currentEditorBlock()?.classList.add('caption');
+    currentEditorBlock()?.classList.remove('caption-preview');
+    markUnsaved();
+  } else {
+    const map = { normal: 'p', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', quote: 'blockquote', caption: 'p' };
+    exec('formatBlock', map[value] || 'p');
+    currentEditorBlock()?.classList.remove('caption');
+  }
+  if (value === 'normal') currentEditorBlock()?.classList.remove('caption');
+}
+
+function currentEditorBlock() {
+  const sel = window.getSelection();
+  let node = sel?.anchorNode || sel?.focusNode;
+  if (!node) return null;
+  if (node.nodeType === 3) node = node.parentElement;
+  if (!node || !contentEl().contains(node)) return null;
+  return node.closest('p, h1, h2, h3, h4, h5, h6, blockquote, pre, li, div');
+}
+
+function normalizeColor(value) {
+  if (!value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)') return null;
+  const match = String(value).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (!match) return /^#[0-9a-f]{6}$/i.test(value) ? value : null;
+  return `#${match.slice(1, 4).map((n) => clamp(Number(n), 0, 255).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
 function exec(command, value) {
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
@@ -218,9 +251,11 @@ function exec(command, value) {
   } catch {
     /* not supported everywhere */
   }
-  document.execCommand(command, false, value);
+  const applied = document.execCommand(command, false, value);
   rememberSelection();
-  markUnsaved();
+  if (applied) markUnsaved();
+  document.dispatchEvent(new Event('selectionchange'));
+  return applied;
 }
 
 function selectedText() {
@@ -240,6 +275,7 @@ function wrapSelection(tag) {
   document.execCommand('insertHTML', false, markup);
   rememberSelection();
   markUnsaved();
+  document.dispatchEvent(new Event('selectionchange'));
 }
 
 function insertHtml(html) {
@@ -599,12 +635,13 @@ async function save() {
 function applyFontSize(pt) {
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
-  document.execCommand('fontSize', false, '7');
-  contentEl().querySelectorAll('font[size="7"]').forEach((el) => {
-    el.removeAttribute('size');
-    el.style.fontSize = `${pt}pt`;
-  });
-  markUnsaved();
+  if (document.execCommand('fontSize', false, '7')) {
+    contentEl().querySelectorAll('font[size="7"]').forEach((el) => {
+      el.removeAttribute('size');
+      el.style.fontSize = `${pt}pt`;
+    });
+    markUnsaved();
+  }
 }
 
 function applyLineHeight(value) {
@@ -613,10 +650,11 @@ function applyLineHeight(value) {
   const sel = window.getSelection();
   if (!sel.rangeCount) return;
   const range = sel.getRangeAt(0);
+  let changed = false;
   contentEl().querySelectorAll('p, h1, h2, h3, h4, h5, h6, blockquote, li, div').forEach((el) => {
-    if (range.intersectsNode(el)) el.style.lineHeight = value;
+    if (range.intersectsNode(el)) { el.style.lineHeight = value; changed = true; }
   });
-  markUnsaved();
+  if (changed) markUnsaved();
 }
 
 function wireToolbar() {
@@ -649,8 +687,16 @@ function wireToolbar() {
     exec('hiliteColor', event.target.value);
   });
 
-  document.getElementById('undo-btn').addEventListener('click', () => exec('undo'));
-  document.getElementById('redo-btn').addEventListener('click', () => exec('redo'));
+  document.getElementById('undo-btn').addEventListener('click', () => {
+    contentEl().focus();
+    if (document.execCommand('undo')) markUnsaved();
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  document.getElementById('redo-btn').addEventListener('click', () => {
+    contentEl().focus();
+    if (document.execCommand('redo')) markUnsaved();
+    document.dispatchEvent(new Event('selectionchange'));
+  });
 
   document.getElementById('font-family').addEventListener('change', (e) => {
     exec('fontName', e.target.value);
@@ -665,9 +711,7 @@ function wireToolbar() {
     applyFontSize(e.target.value);
   });
   document.getElementById('text-style').addEventListener('change', (e) => {
-    const map = { normal: 'p', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', quote: 'blockquote', caption: 'p' };
-    exec('formatBlock', map[e.target.value] || 'p');
-    e.target.value = 'normal';
+    applyTextStyle(e.target.value);
   });
 
   document.getElementById('insert-image').addEventListener('click', () => switchTab('image'));
@@ -676,6 +720,7 @@ function wireToolbar() {
     openQuickDraw();
   });
   document.getElementById('insert-table').addEventListener('click', () => {
+    rememberSelection();
     openTableCreate({ insert: insertHtml });
   });
 
@@ -701,6 +746,57 @@ function wireToolbar() {
       const button = document.getElementById(id);
       if (button) button.setAttribute('aria-pressed', String(document.queryCommandState(command)));
     });
+    const codeButton = document.getElementById('code-btn');
+    let leaf = window.getSelection()?.anchorNode;
+    if (leaf?.nodeType === 3) leaf = leaf.parentElement;
+    const insideCode = Boolean(leaf?.closest?.('code') && contentEl().contains(leaf));
+    if (codeButton) codeButton.setAttribute('aria-pressed', String(insideCode));
+
+    const fontName = document.queryCommandValue('fontName') || '';
+    const firstFont = fontName.split(',')[0].replace(/['"]/g, '').trim();
+    const matchFont = FONT_FAMILIES.find((font) =>
+      font.name === firstFont || font.css.toLowerCase().includes(firstFont.toLowerCase())
+    );
+    const toolbarFont = document.getElementById('font-family');
+    const inspectorFont = document.getElementById('text-font');
+    if (matchFont && toolbarFont && document.activeElement !== toolbarFont) {
+      toolbarFont.value = matchFont.name;
+      syncFontPreview(toolbarFont);
+    }
+    if (matchFont && inspectorFont && document.activeElement !== inspectorFont) {
+      inspectorFont.value = matchFont.name;
+      syncFontPreview(inspectorFont);
+    }
+
+    const fontSize = document.getElementById('font-size');
+    if (fontSize && document.activeElement !== fontSize) {
+      const px = parseFloat(getComputedStyle(leaf?.nodeType === 1 ? leaf : contentEl()).fontSize) || 0;
+      const pt = px * 0.75;
+      let best = null;
+      let bestDiff = Infinity;
+      [...fontSize.options].forEach((option) => {
+        const value = Number(option.value);
+        const diff = Math.abs(value - pt);
+        if (diff < bestDiff) { best = option.value; bestDiff = diff; }
+      });
+      if (best && bestDiff < 2) fontSize.value = best;
+    }
+
+    const style = document.getElementById('text-style');
+    if (style && document.activeElement !== style) {
+      let blockValue = String(document.queryCommandValue('formatBlock') || '').replace(/[<>]/g, '').toLowerCase();
+      if (currentEditorBlock()?.classList.contains('caption')) blockValue = 'caption';
+      else if (blockValue === 'blockquote') blockValue = 'quote';
+      else if (!['h1', 'h2', 'h3', 'h4'].includes(blockValue)) blockValue = 'normal';
+      style.value = [...style.options].some((option) => option.value === blockValue) ? blockValue : 'normal';
+    }
+
+    const textColor = document.getElementById('toolbar-text-color');
+    const colorValue = normalizeColor(document.queryCommandValue('foreColor'));
+    if (textColor && colorValue) textColor.value = colorValue;
+    const highlight = document.getElementById('toolbar-highlight-color');
+    const highlightValue = normalizeColor(document.queryCommandValue('hiliteColor'));
+    if (highlight && highlightValue) highlight.value = highlightValue;
   };
   document.addEventListener('selectionchange', () => {
     if (selectionInEditor()) updateStates();
@@ -1487,6 +1583,7 @@ function wireEditingBehaviour() {
 }
 
 function openLinkModal() {
+  rememberSelection();
   const form = document.getElementById('link-form');
   const url = document.getElementById('link-url');
   const text = document.getElementById('link-text');

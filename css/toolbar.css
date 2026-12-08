@@ -61,6 +61,21 @@
   border-color: var(--color-sky-blue);
 }
 
+.toolbar-btn:focus-visible,
+.toolbar-select:focus-visible,
+.toolbar-color-btn:focus-within {
+  outline: 2px solid var(--color-deep-sky-blue);
+  outline-offset: 1px;
+}
+
+.toolbar-btn:disabled,
+.toolbar-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.toolbar-btn[data-loading="true"] { cursor: progress; }
+
 .toolbar-btn[aria-pressed="true"],
 .toolbar-btn.active {
   background: var(--color-deep-sky-blue);

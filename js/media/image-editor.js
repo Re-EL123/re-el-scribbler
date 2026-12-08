@@ -573,6 +573,8 @@ function wireOnce() {
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointerleave', onPointerUp);
+  const cropOverlay = el('image-crop-overlay');
+  cropOverlay?.addEventListener('pointerdown', (event) => { event.stopPropagation(); onPointerDown(event); });
 
   el('image-crop-toggle')?.addEventListener('click', (event) => {
     cropMode = !cropMode;

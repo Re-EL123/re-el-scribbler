@@ -22,6 +22,7 @@ function wrapImages(node) {
     image.parentNode.insertBefore(wrapper, image);
     wrapper.appendChild(image);
     image.classList.add('media');
+    image.draggable = false;
   });
 }
 
@@ -43,6 +44,10 @@ export function initMediaManager(root, opts = {}) {
       return;
     }
     clearSelection();
+  }, true);
+
+  root.addEventListener('dragstart', (event) => {
+    if (event.target.closest('.media-wrapper')) event.preventDefault();
   }, true);
 
   root.addEventListener('mousedown', startDrag, true);

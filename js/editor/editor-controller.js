@@ -209,6 +209,29 @@ function restoreSelection() {
   sel.addRange(state.savedRange);
 }
 
+function unwrapElement(element) {
+  const parent = element.parentNode;
+  if (!parent) return;
+  while (element.firstChild) parent.insertBefore(element.firstChild, element);
+  parent.removeChild(element);
+}
+
+function clearInlineWrappers() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  let leaf = sel.anchorNode;
+  if (leaf?.nodeType === 3) leaf = leaf.parentElement;
+  if (leaf?.nodeType === 1 && range.collapsed) {
+    const wrapper = leaf.closest('code, mark, font, strike, s, sub, sup');
+    if (wrapper) unwrapElement(wrapper);
+    return;
+  }
+  contentEl().querySelectorAll('code, mark, font, strike, s, sub, sup').forEach((element) => {
+    if (range.intersectsNode(element)) unwrapElement(element);
+  });
+}
+
 function applyTextStyle(value) {
   const block = currentEditorBlock();
   if (value === 'caption') {
@@ -676,7 +699,13 @@ function wireToolbar() {
   document.getElementById('sub-btn').addEventListener('click', () => exec('subscript'));
   document.getElementById('sup-btn').addEventListener('click', () => exec('superscript'));
   document.getElementById('link-btn').addEventListener('click', openLinkModal);
-  document.getElementById('clear-format-btn').addEventListener('click', () => exec('removeFormat'));
+  document.getElementById('clear-format-btn').addEventListener('click', () => {
+    exec('removeFormat');
+    document.execCommand('unlink');
+    clearInlineWrappers();
+    currentEditorBlock()?.classList.remove('caption');
+    document.dispatchEvent(new Event('selectionchange'));
+  });
   document.getElementById('outdent-btn').addEventListener('click', () => exec('outdent'));
   document.getElementById('indent-btn').addEventListener('click', () => exec('indent'));
 

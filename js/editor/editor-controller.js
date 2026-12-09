@@ -37,6 +37,13 @@ const state = {
 
 const contentEl = () => document.getElementById('page-content');
 
+/* Bounded document history. Browser execCommand history cannot be inspected. */
+const HISTORY_LIMIT = 100;
+let historySnapshots = [];
+let historyIndex = -1;
+let historyRestoring = false;
+let historySuspended = false;
+
 const FONT_FAMILIES = [
   { name: 'Inter', css: "'Inter', sans-serif" },
   { name: 'Georgia', css: "Georgia, serif" },
@@ -62,6 +69,103 @@ function syncFontPreview(select) {
   if (!select) return;
   const font = FONT_FAMILIES.find((item) => item.name === select.value);
   select.style.fontFamily = font ? font.css : '';
+}
+
+function queryCommandValueSafe(command) {
+  try { return document.queryCommandValue(command) || ''; } catch { return ''; }
+}
+
+function queryCommandStateSafe(command) {
+  try { return Boolean(document.queryCommandState(command)); } catch { return false; }
+}
+
+function currentEditorElement() {
+  const selection = window.getSelection();
+  let node = selection?.anchorNode || selection?.focusNode;
+  if (node?.nodeType === 3) node = node.parentElement;
+  if (!node || node.nodeType !== 1 || !contentEl()?.contains(node)) return null;
+  return node;
+}
+
+function inlineStyleValue(property) {
+  const editor = contentEl();
+  let node = currentEditorElement();
+  while (node && node !== editor) {
+    const value = node.style?.[property];
+    if (value) return value;
+    if (property === 'fontFamily') {
+      const face = node.tagName === 'FONT' ? node.getAttribute('face') : '';
+      if (face) return face;
+    }
+    if (property === 'color') {
+      const value = node.tagName === 'FONT' ? node.getAttribute('color') : '';
+      if (value) return value;
+    }
+    if (property === 'backgroundColor') {
+      const value = node.tagName === 'FONT' ? node.getAttribute('bgcolor') : '';
+      if (value) return value;
+    }
+    node = node.parentElement;
+  }
+  return '';
+}
+
+function normalizeFontName(value) {
+  return String(value || '').trim().replace(/^['"]|['"]$/g, '').replace(/\\(['"])/g, '$1').replace(/\s+/g, ' ').toLowerCase();
+}
+
+function splitFontFamilyList(value) {
+  return String(value || '').split(',').map((part) => normalizeFontName(part)).filter(Boolean);
+}
+
+function matchFontFamily(value) {
+  const requested = splitFontFamilyList(value);
+  if (!requested.length) return null;
+  return FONT_FAMILIES.find((font) => {
+    const concreteNames = [normalizeFontName(font.name), splitFontFamilyList(font.css)[0]].filter(Boolean);
+    return requested.some((candidate) => concreteNames.includes(candidate));
+  }) || null;
+}
+
+function currentFontFamily() {
+  const commandValue = queryCommandValueSafe('fontName');
+  if (commandValue) return commandValue;
+  const inlineValue = inlineStyleValue('fontFamily');
+  if (inlineValue) return inlineValue;
+  const element = currentEditorElement() || contentEl();
+  if (!element || typeof getComputedStyle !== 'function') return '';
+  try { return getComputedStyle(element).fontFamily || ''; } catch { return ''; }
+}
+
+function currentColor(queryCommand, property, legacyAttribute = '') {
+  const commandValue = queryCommandValueSafe(queryCommand);
+  if (commandValue) {
+    const normalizedCommand = normalizeColor(commandValue);
+    if (normalizedCommand) return normalizedCommand;
+  }
+  const inlineValue = inlineStyleValue(property);
+  if (inlineValue) {
+    const normalizedInline = normalizeColor(inlineValue);
+    if (normalizedInline) return normalizedInline;
+  }
+  if (legacyAttribute) {
+    const legacyValue = inlineStyleValue(legacyAttribute);
+    if (legacyValue) {
+      const normalizedLegacy = normalizeColor(legacyValue);
+      if (normalizedLegacy) return normalizedLegacy;
+    }
+  }
+  const element = currentEditorElement() || contentEl();
+  if (!element || typeof getComputedStyle !== 'function') return null;
+  try {
+    const computedValue = getComputedStyle(element)[property];
+    if (computedValue) return normalizeColor(computedValue);
+  } catch { /* fall back to no live color */ }
+  return null;
+}
+
+function fontCssForName(name) {
+  return FONT_FAMILIES.find((font) => font.name === name)?.css || name || '';
 }
 
 function populateFontSelects() {
@@ -100,6 +204,8 @@ function getCleanHtml() {
     while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
     parent.removeChild(mark);
   });
+  clone.querySelectorAll('.media-handle, .media-inline-toolbar').forEach((node) => node.remove());
+  clone.querySelectorAll('.selected, .dragging').forEach((node) => node.classList.remove('selected', 'dragging'));
   return clone.innerHTML;
 }
 
@@ -197,16 +303,27 @@ function selectionInEditor() {
 
 function rememberSelection() {
   const sel = window.getSelection();
-  if (sel.rangeCount > 0 && contentEl().contains(sel.anchorNode)) {
-    state.savedRange = sel.getRangeAt(0).cloneRange();
+  const editor = contentEl();
+  if (sel.rangeCount > 0 && editor?.contains(sel.anchorNode)) {
+    const range = sel.getRangeAt(0);
+    const startConnected = range.startContainer === editor || editor.contains(range.startContainer);
+    const endConnected = range.endContainer === editor || editor.contains(range.endContainer);
+    if (startConnected && endConnected) state.savedRange = range.cloneRange();
   }
 }
 
 function restoreSelection() {
   if (!state.savedRange) return;
+  const editor = contentEl();
+  const startConnected = state.savedRange.startContainer === editor || editor?.contains(state.savedRange.startContainer);
+  const endConnected = state.savedRange.endContainer === editor || editor?.contains(state.savedRange.endContainer);
+  if (!editor || !startConnected || !endConnected) {
+    state.savedRange = null;
+    return;
+  }
   const sel = window.getSelection();
   sel.removeAllRanges();
-  sel.addRange(state.savedRange);
+  try { sel.addRange(state.savedRange); } catch { state.savedRange = null; }
 }
 
 function unwrapElement(element) {
@@ -232,19 +349,204 @@ function clearInlineWrappers() {
   });
 }
 
-function applyTextStyle(value) {
-  const block = currentEditorBlock();
-  if (value === 'caption') {
-    exec('formatBlock', 'p');
-    currentEditorBlock()?.classList.add('caption');
-    currentEditorBlock()?.classList.remove('caption-preview');
-    markUnsaved();
-  } else {
-    const map = { normal: 'p', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', quote: 'blockquote', caption: 'p' };
-    exec('formatBlock', map[value] || 'p');
-    currentEditorBlock()?.classList.remove('caption');
+const CLEAR_FORMAT_UNWRAP_TAGS = new Set([
+  'A', 'ABBR', 'ACRONYM', 'B', 'BDI', 'BDO', 'BIG', 'BLINK', 'CITE', 'CODE',
+  'DATA', 'DEL', 'DFN', 'EM', 'FONT', 'I', 'INS', 'KBD', 'LABEL', 'MARK',
+  'NOBR', 'Q', 'S', 'SAMP', 'SMALL', 'SPAN', 'STRIKE', 'STRONG', 'SUB', 'SUP',
+  'TIME', 'TT', 'U', 'VAR'
+]);
+const CLEAR_FORMAT_BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, div, li, caption, center, figcaption, .caption';
+const CLEAR_FORMAT_TABLE_SELECTOR = 'table';
+const CLEAR_FORMAT_LIST_SELECTOR = 'ul, ol';
+
+function nodeIntersectsRange(node, range) {
+  if (!range) return false;
+  try {
+    if (range.collapsed) {
+      if (node.contains?.(range.startContainer)) return true;
+      const parent = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentNode;
+      if (parent !== node) return false;
+      const offset = range.startOffset;
+      const before = parent.childNodes[offset - 1];
+      const after = parent.childNodes[offset];
+      return before === node || after === node;
+    }
+    return range.intersectsNode(node);
+  } catch {
+    return false;
   }
-  if (value === 'normal') currentEditorBlock()?.classList.remove('caption');
+}
+
+function clearStrippedAttributes(element) {
+  ['style', 'class', 'align', 'valign', 'bgcolor', 'hspace', 'vspace', 'border',
+    'cellpadding', 'cellspacing', 'width', 'height', 'face', 'color', 'size', 'background']
+    .forEach((name) => element.removeAttribute(name));
+  // Inline `align` is not valid on every element, but removing it is harmless.
+  element.style?.removeProperty?.('text-align');
+}
+
+function stripFormattingRecursive(root) {
+  if (!root || root.nodeType !== 1) return;
+  const descendants = [...root.querySelectorAll('*')];
+  descendants.reverse().forEach((element) => {
+    if (CLEAR_FORMAT_UNWRAP_TAGS.has(element.tagName)) unwrapElement(element);
+  });
+  [root, ...root.querySelectorAll('*')].forEach(clearStrippedAttributes);
+}
+
+function convertBlockToParagraph(block) {
+  const paragraph = document.createElement('p');
+  while (block.firstChild) paragraph.appendChild(block.firstChild);
+  block.replaceWith(paragraph);
+  return paragraph;
+}
+
+function makeCellParagraph(cell) {
+  const clone = cell.cloneNode(true);
+  clone.querySelectorAll('table, img, .media-handle, .media-inline-toolbar').forEach((node) => node.remove());
+  const paragraph = document.createElement('p');
+  paragraph.innerHTML = clone.innerHTML.trim();
+  const hasContent = clone.textContent.replace(/\u00a0/g, ' ').trim() || clone.querySelector('audio, canvas, embed, iframe, object, svg, video');
+  return hasContent && paragraph.innerHTML.trim() !== '&nbsp;' ? paragraph : null;
+}
+
+function replaceTableWithParagraphs(table) {
+  const paragraphs = [];
+  const tableCaption = [...table.children].find((child) => child.tagName === 'CAPTION');
+  if (tableCaption?.textContent.replace(/\u00a0/g, ' ').trim()) {
+    const paragraph = makeCellParagraph(tableCaption);
+    if (paragraph) paragraphs.push(paragraph);
+  }
+  [...table.querySelectorAll('td, th')].forEach((cell) => {
+    if (cell.closest(CLEAR_FORMAT_TABLE_SELECTOR) !== table) return;
+    const paragraph = makeCellParagraph(cell);
+    if (paragraph) paragraphs.push(paragraph);
+  });
+  const replacement = paragraphs.length ? paragraphs : [document.createElement('p')];
+  if (!paragraphs.length) replacement[0].appendChild(document.createElement('br'));
+  const wrapper = table.closest('.media-wrapper');
+  (wrapper?.classList.contains('table-wrapper') ? wrapper : table).replaceWith(...replacement);
+  return replacement;
+}
+
+function listItemParagraphs(list) {
+  const output = [];
+  [...list.children].forEach((child) => {
+    if (child.tagName !== 'LI') return;
+    const clone = child.cloneNode(true);
+    clone.querySelectorAll(CLEAR_FORMAT_LIST_SELECTOR).forEach((nestedList) => nestedList.remove());
+    clone.querySelectorAll('.media-handle, .media-inline-toolbar').forEach((node) => node.remove());
+    if (clone.innerHTML.trim() && clone.innerHTML.trim() !== '&nbsp;') {
+      const paragraph = document.createElement('p');
+      paragraph.innerHTML = clone.innerHTML;
+      output.push(paragraph);
+    }
+    [...child.children].forEach((nestedChild) => {
+      if (/^(UL|OL)$/.test(nestedChild.tagName)) output.push(...listItemParagraphs(nestedChild));
+    });
+  });
+  return output;
+}
+
+function replaceListWithParagraphs(list) {
+  const paragraphs = listItemParagraphs(list);
+  const replacement = paragraphs.length ? paragraphs : [document.createElement('p')];
+  list.replaceWith(...replacement);
+  return replacement;
+}
+
+function clearFormattingDeep() {
+  const editor = contentEl();
+  if (!editor) return;
+  if (!selectionInEditor()) restoreSelection();
+  const selectedMediaWrappers = [...editor.querySelectorAll('.media-wrapper.selected')];
+  state.mediaManager?.clearSelection?.();
+
+  const originalHtml = editor.innerHTML;
+  const selection = window.getSelection();
+  let range = null;
+  if (selection?.rangeCount && contentEl().contains(selection.anchorNode)) range = selection.getRangeAt(0).cloneRange();
+  else if (state.savedRange && contentEl().contains(state.savedRange.startContainer)) range = state.savedRange.cloneRange();
+
+  const inScope = (node) => nodeIntersectsRange(node, range) ||
+    Boolean(node.closest?.('.media-wrapper.selected')) ||
+    selectedMediaWrappers.some((wrapper) => wrapper === node || wrapper.contains(node)) ||
+    node === state.selectedImage || Boolean(node.contains?.(state.selectedImage)) ||
+    node === state.selectedImage?.closest?.('.media-wrapper');
+  const scoped = (selector) => [...editor.querySelectorAll(selector)].filter((node) => inScope(node) && node.isConnected);
+
+  // Remove images first; media wrappers are removed/unwrapped afterwards.
+  scoped('img').forEach((image) => image.remove());
+  if (state.selectedImage && !state.selectedImage.isConnected) state.selectedImage = null;
+  if (state.selectedTable && !state.selectedTable.isConnected) state.selectedTable = null;
+
+  // Reset intentionally styled blocks, while retaining ordinary paragraphs' text.
+  const generatedBlocks = [];
+  const tables = scoped(CLEAR_FORMAT_TABLE_SELECTOR).filter((table) => table.isConnected);
+  tables.forEach((table) => generatedBlocks.push(...replaceTableWithParagraphs(table)));
+
+  const lists = scoped(CLEAR_FORMAT_LIST_SELECTOR).filter((list) =>
+    list.isConnected && !list.parentElement?.closest(CLEAR_FORMAT_LIST_SELECTOR)
+  );
+  lists.forEach((list) => generatedBlocks.push(...replaceListWithParagraphs(list)));
+
+  const existingBlocks = scoped(CLEAR_FORMAT_BLOCK_SELECTOR).filter((block) => block.isConnected);
+  const blocks = [...new Set([...existingBlocks, ...generatedBlocks.filter((block) => block.isConnected)])];
+  blocks.forEach((block) => {
+    const tag = block.tagName;
+    const needsParagraph = /^(H[1-6]|BLOCKQUOTE|PRE|CENTER)$/.test(tag) ||
+      block.classList.contains('caption') || tag === 'CAPTION' || tag === 'FIGCAPTION' || tag === 'LI';
+    const target = needsParagraph ? convertBlockToParagraph(block) : block;
+    stripFormattingRecursive(target);
+  });
+
+  // Unwrap/remove leftover media chrome and wrappers before stripping classes.
+  [...editor.querySelectorAll('.media-handle, .media-inline-toolbar')].filter(inScope).forEach((node) => node.remove());
+  [...editor.querySelectorAll('.media-wrapper')].filter(inScope).forEach((wrapper) => {
+    wrapper.querySelectorAll('.media-handle, .media-inline-toolbar').forEach((child) => child.remove());
+    if (wrapper.children.length || wrapper.textContent.trim()) unwrapElement(wrapper);
+    else wrapper.remove();
+  });
+
+  // Catch inline formatting in selected cells/content not inside a reset block,
+  // remove intentional styles/classes/alignment, and unwrap leftover inline tags.
+  [...editor.querySelectorAll('*')].filter(inScope).forEach((element) => {
+    if (element.isConnected) clearStrippedAttributes(element);
+  });
+  [...editor.querySelectorAll('*')].filter(inScope).reverse().forEach((element) => {
+    if (element.isConnected && CLEAR_FORMAT_UNWRAP_TAGS.has(element.tagName)) unwrapElement(element);
+  });
+
+  if (editor.innerHTML !== originalHtml) {
+    rememberSelection();
+    markUnsaved();
+    document.dispatchEvent(new Event('selectionchange'));
+  }
+}
+
+function applyTextStyle(value) {
+  contentEl().focus();
+  if (!selectionInEditor()) restoreSelection();
+  const before = contentEl().innerHTML;
+  historySuspended = true;
+  try {
+    if (value === 'caption') {
+      document.execCommand('formatBlock', false, 'p');
+      const block = currentEditorBlock();
+      block?.classList.add('caption');
+      block?.classList.remove('caption-preview');
+    } else {
+      const map = { normal: 'p', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', quote: 'blockquote', caption: 'p' };
+      document.execCommand('formatBlock', false, map[value] || 'p');
+      currentEditorBlock()?.classList.remove('caption');
+    }
+    if (value === 'normal') currentEditorBlock()?.classList.remove('caption');
+  } finally {
+    historySuspended = false;
+  }
+  if (contentEl().innerHTML !== before) markUnsaved();
+  rememberSelection();
+  document.dispatchEvent(new Event('selectionchange'));
 }
 
 function currentEditorBlock() {
@@ -256,14 +558,105 @@ function currentEditorBlock() {
   return node.closest('p, h1, h2, h3, h4, h5, h6, blockquote, pre, li, div');
 }
 
-function normalizeColor(value) {
-  if (!value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)') return null;
-  const match = String(value).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-  if (!match) return /^#[0-9a-f]{6}$/i.test(value) ? value : null;
-  return `#${match.slice(1, 4).map((n) => clamp(Number(n), 0, 255).toString(16).padStart(2, '0')).join('')}`;
+function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+function hexByte(value) {
+  return clamp(Math.round(value), 0, 255).toString(16).padStart(2, '0');
 }
 
-function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+function colorHex(red, green, blue) { return `#${hexByte(red)}${hexByte(green)}${hexByte(blue)}`.toLowerCase(); }
+
+function rgbComponent(value) {
+  const token = String(value || '').trim();
+  const number = Number.parseFloat(token);
+  if (!Number.isFinite(number)) return null;
+  return clamp(token.endsWith('%') ? number * 255 / 100 : number, 0, 255);
+}
+
+function alphaComponent(value) {
+  if (value === undefined || value === null || value === '') return 1;
+  const token = String(value).trim();
+  const number = Number.parseFloat(token);
+  if (!Number.isFinite(number)) return null;
+  return clamp(token.endsWith('%') ? number / 100 : number, 0, 1);
+}
+
+function parsedRgb(red, green, blue, alpha = 1) {
+  const channels = [red, green, blue].map(rgbComponent);
+  const opacity = alphaComponent(alpha);
+  if (channels.some((channel) => channel === null) || opacity === null) return null;
+  if (opacity === 0) return null;
+  return colorHex(...channels);
+}
+
+function parseCssColor(value) {
+  if (value === null || value === undefined) return null;
+  const raw = String(value).trim();
+  if (!raw || raw.toLowerCase() === 'transparent') return null;
+
+  const hex = raw.match(/^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i);
+  if (hex) {
+    let digits = hex[1];
+    if (digits.length === 3 || digits.length === 4) digits = [...digits].map((digit) => digit + digit).join('');
+    if (digits.length === 8) {
+      if (digits.slice(6, 8).toLowerCase() === '00') return null;
+      digits = digits.slice(0, 6);
+    }
+    return `#${digits.slice(0, 6).toLowerCase()}`;
+  }
+
+  const rgb = raw.match(/^rgba?\(\s*(.*?)\s*\)$/i);
+  if (!rgb) return null;
+  const inner = rgb[1];
+  if (inner.includes(',')) {
+    const parts = inner.split(',').map((part) => part.trim());
+    if (parts.length !== 3 && parts.length !== 4) return null;
+    return parsedRgb(parts[0], parts[1], parts[2], parts[3]);
+  }
+  const slash = inner.split('/');
+  if (slash.length > 2) return null;
+  const channels = slash[0].trim().split(/\s+/);
+  if (channels.length !== 3) return null;
+  return parsedRgb(channels[0], channels[1], channels[2], slash[1]?.trim());
+}
+
+function domColorToHex(value) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const probe = document.createElement('span');
+    probe.style.color = '';
+    probe.style.color = value;
+    if (!probe.style.color) return null;
+    return parseCssColor(probe.style.color) || canvasColorToHex(probe.style.color);
+  } catch {
+    return null;
+  }
+}
+
+function canvasColorToHex(value) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const sample = document.createElement('canvas');
+    sample.width = sample.height = 1;
+    const context = sample.getContext('2d');
+    if (!context) return null;
+    context.fillStyle = '#000000';
+    context.fillStyle = value;
+    const fromBlack = context.fillStyle;
+    context.fillStyle = '#ffffff';
+    context.fillStyle = value;
+    const fromWhite = context.fillStyle;
+    if (fromBlack === fromWhite) return parseCssColor(fromBlack);
+    if (fromBlack === '#000000' && fromWhite === '#ffffff') return null;
+    return parseCssColor(fromBlack) || parseCssColor(fromWhite);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeColor(value) {
+  return parseCssColor(value) || domColorToHex(value) || canvasColorToHex(value);
+}
 
 function exec(command, value) {
   contentEl().focus();
@@ -304,8 +697,12 @@ function wrapSelection(tag) {
 function insertHtml(html) {
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
-  document.execCommand('insertHTML', false, html);
+  historySuspended = true;
+  try { document.execCommand('insertHTML', false, html); } finally { historySuspended = false; }
+  state.mediaManager?.refresh();
+  rememberSelection();
   markUnsaved();
+  document.dispatchEvent(new Event('selectionchange'));
 }
 
 /* ---------- Navigator ---------- */
@@ -568,9 +965,13 @@ async function selectDocument(docId) {
   try {
     const { document: doc } = await api(`/projects/${projectId}/documents`, { params: { id: docId } });
     state.activeRevision = doc.revision;
+    state.mediaManager?.clearSelection?.();
+    clearTimeout(state.saveTimer);
+    state.dirty = false;
     contentEl().innerHTML = doc.content_json?.html || '<p></p>';
     contentEl().setAttribute('aria-busy', 'false');
     state.mediaManager?.refresh();
+    resetHistory(contentEl().innerHTML);
     updateWordCount();
     setSaveStatus('Saved', 'status-saved');
     setSyncStatus('Synced');
@@ -613,13 +1014,88 @@ function updateWordCount() {
   if (label) label.textContent = `${percent}%`;
 }
 
-function markUnsaved() {
+function syncHistoryButtons() {
+  const undoButton = document.getElementById('undo-btn');
+  const redoButton = document.getElementById('redo-btn');
+  if (undoButton) undoButton.disabled = historyIndex <= 0;
+  if (redoButton) redoButton.disabled = historyIndex < 0 || historyIndex >= historySnapshots.length - 1;
+}
+
+function snapshotEditor() {
+  return contentEl()?.innerHTML || '<p><br></p>';
+}
+
+function resetHistory(html = snapshotEditor()) {
+  historySnapshots = [html];
+  historyIndex = 0;
+  syncHistoryButtons();
+}
+
+function recordHistory() {
+  if (historyRestoring || historySuspended || !contentEl()) return false;
+  const html = snapshotEditor();
+  if (historyIndex >= 0 && historySnapshots[historyIndex] === html) {
+    syncHistoryButtons();
+    return false;
+  }
+
+  historySnapshots = historySnapshots.slice(0, historyIndex + 1);
+  historySnapshots.push(html);
+  if (historySnapshots.length > HISTORY_LIMIT) historySnapshots.shift();
+  historyIndex = historySnapshots.length - 1;
+  syncHistoryButtons();
+  return true;
+}
+
+function markDirty() {
   state.dirty = true;
   setSaveStatus('Unsaved changes', 'status-unsaved');
   setSyncStatus('Not synced');
   updateWordCount();
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(save, 1200);
+}
+
+function markUnsaved() {
+  markDirty();
+  recordHistory();
+}
+
+function restoreHistorySnapshot(html) {
+  const editor = contentEl();
+  if (!editor) return;
+  historyRestoring = true;
+  try {
+    state.mediaManager?.clearSelection?.();
+    state.selectedImage = null;
+    state.selectedTable = null;
+    clearHighlights();
+    editor.innerHTML = html;
+    // Remove any transient media UI accidentally captured in an older snapshot.
+    editor.querySelectorAll('.media-handle, .media-inline-toolbar').forEach((node) => node.remove());
+    editor.querySelectorAll('.selected, .dragging').forEach((node) => node.classList.remove('selected', 'dragging'));
+  } finally {
+    historyRestoring = false;
+  }
+  state.mediaManager?.refresh?.();
+  rememberSelection();
+  markDirty();
+  syncHistoryButtons();
+  document.dispatchEvent(new Event('selectionchange'));
+}
+
+function undo() {
+  if (historyIndex <= 0) return false;
+  historyIndex -= 1;
+  restoreHistorySnapshot(historySnapshots[historyIndex]);
+  return true;
+}
+
+function redo() {
+  if (historyIndex < 0 || historyIndex >= historySnapshots.length - 1) return false;
+  historyIndex += 1;
+  restoreHistorySnapshot(historySnapshots[historyIndex]);
+  return true;
 }
 
 async function save() {
@@ -658,13 +1134,24 @@ async function save() {
 function applyFontSize(pt) {
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
-  if (document.execCommand('fontSize', false, '7')) {
-    contentEl().querySelectorAll('font[size="7"]').forEach((el) => {
-      el.removeAttribute('size');
-      el.style.fontSize = `${pt}pt`;
-    });
-    markUnsaved();
+  const before = contentEl().innerHTML;
+  historySuspended = true;
+  try {
+    if (document.execCommand('fontSize', false, '7')) {
+      const temporarySizes = new Set(['xxx-large', 'xx-large', 'x-large', 'large', 'medium', 'small', 'x-small', 'xx-small', '-webkit-xxx-large', '7']);
+      contentEl().querySelectorAll('font[size="7"], span[style*="font-size"], font[style*="font-size"]').forEach((el) => {
+        const generated = el.getAttribute('size') === '7' || temporarySizes.has(el.style?.fontSize || '');
+        if (!generated) return;
+        el.removeAttribute('size');
+        el.style.fontSize = `${pt}pt`;
+      });
+    }
+  } finally {
+    historySuspended = false;
   }
+  if (contentEl().innerHTML !== before) markUnsaved();
+  rememberSelection();
+  document.dispatchEvent(new Event('selectionchange'));
 }
 
 function applyLineHeight(value) {
@@ -678,6 +1165,8 @@ function applyLineHeight(value) {
     if (range.intersectsNode(el)) { el.style.lineHeight = value; changed = true; }
   });
   if (changed) markUnsaved();
+  rememberSelection();
+  document.dispatchEvent(new Event('selectionchange'));
 }
 
 function wireToolbar() {
@@ -699,13 +1188,7 @@ function wireToolbar() {
   document.getElementById('sub-btn').addEventListener('click', () => exec('subscript'));
   document.getElementById('sup-btn').addEventListener('click', () => exec('superscript'));
   document.getElementById('link-btn').addEventListener('click', openLinkModal);
-  document.getElementById('clear-format-btn').addEventListener('click', () => {
-    exec('removeFormat');
-    document.execCommand('unlink');
-    clearInlineWrappers();
-    currentEditorBlock()?.classList.remove('caption');
-    document.dispatchEvent(new Event('selectionchange'));
-  });
+  document.getElementById('clear-format-btn').addEventListener('click', clearFormattingDeep);
   document.getElementById('outdent-btn').addEventListener('click', () => exec('outdent'));
   document.getElementById('indent-btn').addEventListener('click', () => exec('indent'));
 
@@ -716,19 +1199,12 @@ function wireToolbar() {
     exec('hiliteColor', event.target.value);
   });
 
-  document.getElementById('undo-btn').addEventListener('click', () => {
-    contentEl().focus();
-    if (document.execCommand('undo')) markUnsaved();
-    document.dispatchEvent(new Event('selectionchange'));
-  });
-  document.getElementById('redo-btn').addEventListener('click', () => {
-    contentEl().focus();
-    if (document.execCommand('redo')) markUnsaved();
-    document.dispatchEvent(new Event('selectionchange'));
-  });
+  document.getElementById('undo-btn').addEventListener('click', undo);
+  document.getElementById('redo-btn').addEventListener('click', redo);
+  syncHistoryButtons();
 
   document.getElementById('font-family').addEventListener('change', (e) => {
-    exec('fontName', e.target.value);
+    exec('fontName', fontCssForName(e.target.value));
     const inspectorFont = document.getElementById('text-font');
     if (inspectorFont) {
       inspectorFont.value = e.target.value;
@@ -773,19 +1249,14 @@ function wireToolbar() {
   const updateStates = () => {
     Object.entries(commands).forEach(([id, command]) => {
       const button = document.getElementById(id);
-      if (button) button.setAttribute('aria-pressed', String(document.queryCommandState(command)));
+      if (button) button.setAttribute('aria-pressed', String(queryCommandStateSafe(command)));
     });
     const codeButton = document.getElementById('code-btn');
-    let leaf = window.getSelection()?.anchorNode;
-    if (leaf?.nodeType === 3) leaf = leaf.parentElement;
+    const leaf = currentEditorElement();
     const insideCode = Boolean(leaf?.closest?.('code') && contentEl().contains(leaf));
     if (codeButton) codeButton.setAttribute('aria-pressed', String(insideCode));
 
-    const fontName = document.queryCommandValue('fontName') || '';
-    const firstFont = fontName.split(',')[0].replace(/['"]/g, '').trim();
-    const matchFont = FONT_FAMILIES.find((font) =>
-      font.name === firstFont || font.css.toLowerCase().includes(firstFont.toLowerCase())
-    );
+    const matchFont = matchFontFamily(currentFontFamily());
     const toolbarFont = document.getElementById('font-family');
     const inspectorFont = document.getElementById('text-font');
     if (matchFont && toolbarFont && document.activeElement !== toolbarFont) {
@@ -813,18 +1284,21 @@ function wireToolbar() {
 
     const style = document.getElementById('text-style');
     if (style && document.activeElement !== style) {
-      let blockValue = String(document.queryCommandValue('formatBlock') || '').replace(/[<>]/g, '').toLowerCase();
-      if (currentEditorBlock()?.classList.contains('caption')) blockValue = 'caption';
+      const currentBlock = currentEditorBlock();
+      let blockValue = String(queryCommandValueSafe('formatBlock') || '').replace(/[<>]/g, '').toLowerCase();
+      if (!blockValue && currentBlock) blockValue = currentBlock.tagName.toLowerCase();
+      if (currentBlock?.classList.contains('caption')) blockValue = 'caption';
       else if (blockValue === 'blockquote') blockValue = 'quote';
+      else if (['p', 'div', '', 'null'].includes(blockValue)) blockValue = 'normal';
       else if (!['h1', 'h2', 'h3', 'h4'].includes(blockValue)) blockValue = 'normal';
       style.value = [...style.options].some((option) => option.value === blockValue) ? blockValue : 'normal';
     }
 
     const textColor = document.getElementById('toolbar-text-color');
-    const colorValue = normalizeColor(document.queryCommandValue('foreColor'));
+    const colorValue = currentColor('foreColor', 'color', 'color');
     if (textColor && colorValue) textColor.value = colorValue;
     const highlight = document.getElementById('toolbar-highlight-color');
-    const highlightValue = normalizeColor(document.queryCommandValue('hiliteColor'));
+    const highlightValue = currentColor('hiliteColor', 'backgroundColor', 'bgcolor');
     if (highlight && highlightValue) highlight.value = highlightValue;
   };
   document.addEventListener('selectionchange', () => {
@@ -853,7 +1327,7 @@ function wireInspector() {
   });
 
   document.getElementById('text-font').addEventListener('change', (e) => {
-    exec('fontName', e.target.value);
+    exec('fontName', fontCssForName(e.target.value));
     const toolbarFont = document.getElementById('font-family');
     if (toolbarFont) {
       toolbarFont.value = e.target.value;
@@ -1496,7 +1970,8 @@ function insertWhiteboardImage(dataUrl, alt = 'Whiteboard') {
   const sel = window.getSelection();
   sel.removeAllRanges();
   sel.addRange(target.cloneRange());
-  document.execCommand('insertHTML', false, html);
+  historySuspended = true;
+  try { document.execCommand('insertHTML', false, html); } finally { historySuspended = false; }
   state.mediaManager?.refresh();
   rememberSelection();
   markUnsaved();
@@ -1575,6 +2050,24 @@ function wireEditingBehaviour() {
   });
 
   document.addEventListener('keydown', (e) => {
+    const key = e.key.toLowerCase();
+    const modifier = e.ctrlKey || e.metaKey;
+    const target = e.target;
+    const eventInEditor = target === editor || editor.contains(target) ||
+      Boolean(target?.closest?.('.formatting-toolbar')) ||
+      document.activeElement === editor || editor.contains(document.activeElement);
+    if (modifier && eventInEditor && key === 'z') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.shiftKey) redo(); else undo();
+      return;
+    }
+    if (modifier && eventInEditor && key === 'y') {
+      e.preventDefault();
+      e.stopPropagation();
+      redo();
+      return;
+    }
     if ((e.key === ' ' || e.key === 'Spacebar')) {
       const el = document.activeElement;
       const editable =
@@ -1837,10 +2330,12 @@ async function init() {
     const initial = sorted.find((doc) => doc.id === requestedDocId) || sorted[0];
     selectDocument(initial.id);
   } else {
+    resetHistory(contentEl().innerHTML);
     setSaveStatus('No chapters', 'status-unsaved');
   }
 
   state.mediaManager = initMediaManager(contentEl(), { onAction: handleInlineMediaAction, onChange: markUnsaved });
+  resetHistory(contentEl().innerHTML);
   initSelectionBubble(contentEl(), async (payload) => {
     try {
       const res = await api('/assistant', { method: 'POST', body: payload });

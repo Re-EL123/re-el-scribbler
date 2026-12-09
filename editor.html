@@ -93,8 +93,8 @@
         </div>
       </div>
       <div class="topbar-right">
-        <button class="topbar-btn btn-with-icon" id="undo-btn" title="Undo"><i data-lucide="undo-2"></i><span class="btn-label">Undo</span></button>
-        <button class="topbar-btn btn-with-icon" id="redo-btn" title="Redo"><i data-lucide="redo-2"></i><span class="btn-label">Redo</span></button>
+        <button class="topbar-btn btn-with-icon" id="undo-btn" title="Undo (Ctrl/Cmd+Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled><i data-lucide="undo-2"></i><span class="btn-label">Undo</span></button>
+        <button class="topbar-btn btn-with-icon" id="redo-btn" title="Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled><i data-lucide="redo-2"></i><span class="btn-label">Redo</span></button>
         <button class="topbar-btn btn-with-icon" id="search-btn" title="Search"><i data-lucide="search"></i><span class="btn-label">Search</span></button>
         <button class="topbar-btn btn-with-icon" id="preview-btn" title="Preview"><i data-lucide="eye"></i><span class="btn-label">Preview</span></button>
         <button class="topbar-btn btn-with-icon" id="shortcuts-btn" title="Keyboard shortcuts"><i data-lucide="keyboard"></i><span class="btn-label">Shortcuts</span></button>
@@ -531,6 +531,8 @@
           <div><kbd>Ctrl / Cmd + I</kbd><span>Italic</span></div>
           <div><kbd>Ctrl / Cmd + U</kbd><span>Underline</span></div>
           <div><kbd>Ctrl / Cmd + Z</kbd><span>Undo</span></div>
+          <div><kbd>Ctrl / Cmd + Shift + Z</kbd><span>Redo</span></div>
+          <div><kbd>Ctrl + Y</kbd><span>Redo</span></div>
           <div><kbd>Ctrl / Cmd + K</kbd><span>Insert a link</span></div>
           <div><kbd>Ctrl / Cmd + Shift + X</kbd><span>Strikethrough</span></div>
           <div><kbd>Esc</kbd><span>Close dialogs or exit Zen mode</span></div>

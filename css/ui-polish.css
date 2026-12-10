@@ -93,7 +93,8 @@ label { line-height: 1.35; }
 
 /* Expanded editor ribbon */
 .ribbon-tabs { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
-.ribbon-tabs [data-ribbon-tab] { flex: none; min-height: 32px; }
+.ribbon-tabs [data-ribbon-tab] { flex: none; min-height: 32px; display: inline-flex; align-items: center; gap: .35rem; }
+.ribbon-tabs [data-ribbon-tab] svg { width: .95rem; height: .95rem; }
 .expansion-panel { max-height: min(55vh, 34rem); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .expansion-grid { grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); }
 .expansion-panel button:not(:disabled):hover { border-color: var(--color-sky-blue); }

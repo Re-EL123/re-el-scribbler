@@ -185,37 +185,41 @@ const SYMBOLS = [
 ];
 
 const SHAPES = [
-  "rect",
-  "rounded-rect",
-  "circle",
-  "ellipse",
-  "triangle",
-  "diamond",
-  "hexagon",
-  "star",
-  "arrow",
-  "left-arrow",
-  "up-arrow",
-  "down-arrow",
-  "line",
-  "callout",
-  "cross",
+  "rect", "rounded-rect", "circle", "ellipse", "triangle", "diamond", "pentagon", "hexagon", "octagon",
+  "parallelogram", "trapezoid", "star", "star-4", "star-6", "cross", "plus-shape", "frame", "chevron", "banner",
+  "arrow", "left-arrow", "up-arrow", "down-arrow", "double-arrow", "line", "callout", "speech-bubble", "cloud",
+  "heart", "lightning", "flow-process", "flow-decision", "flow-terminator", "flow-document", "flow-data", "cylinder", "cube",
 ];
+
+const SHAPE_LABELS = {
+  rect: "Rectangle", "rounded-rect": "Rounded rectangle", circle: "Circle", ellipse: "Ellipse", triangle: "Triangle",
+  diamond: "Diamond", pentagon: "Pentagon", hexagon: "Hexagon", octagon: "Octagon", parallelogram: "Parallelogram",
+  trapezoid: "Trapezoid", star: "5-point star", "star-4": "4-point star", "star-6": "6-point star", cross: "Cross",
+  "plus-shape": "Plus", frame: "Frame", chevron: "Chevron", banner: "Banner", arrow: "Right arrow", "left-arrow": "Left arrow",
+  "up-arrow": "Up arrow", "down-arrow": "Down arrow", "double-arrow": "Double arrow", line: "Line", callout: "Callout",
+  "speech-bubble": "Speech bubble", cloud: "Cloud", heart: "Heart", lightning: "Lightning", "flow-process": "Flow process",
+  "flow-decision": "Flow decision", "flow-terminator": "Flow terminator", "flow-document": "Flow document", "flow-data": "Flow data",
+  cylinder: "Cylinder", cube: "Cube"
+};
+
+function shapeLabel(shape) { return SHAPE_LABELS[shape] || shape.replace(/-/g, " "); }
+
+let selectedShape = "rect";
 
 const CITATION_STYLES = ["apa", "mla", "chicago", "harvard", "ieee"];
 const REVIEW_TYPES = ["insertion", "deletion", "formatting"];
 const RIBBON_TABS = [
-  ["file", "File"],
-  ["home", "Home"],
-  ["insert", "Insert"],
-  ["draw", "Draw"],
-  ["design", "Design"],
-  ["layout", "Layout"],
-  ["references", "References"],
-  ["mailings", "Mailings"],
-  ["review", "Review"],
-  ["view", "View"],
-  ["help", "Help"],
+  ["file", "File", "file-text"],
+  ["home", "Home", "paint-roller"],
+  ["insert", "Insert", "plus"],
+  ["draw", "Draw", "pen-tool"],
+  ["design", "Design", "palette"],
+  ["layout", "Layout", "layout-template"],
+  ["references", "References", "book-open"],
+  ["mailings", "Mailings", "mail"],
+  ["review", "Review", "list-checks"],
+  ["view", "View", "eye"],
+  ["help", "Help", "circle-help"],
 ];
 
 let ctx = {};
@@ -858,32 +862,65 @@ function insertEquation(latex, display = true, numbered = false) {
     );
 }
 
-function shapeSvg(shape, fill = "#38bdf8", stroke = "#0f172a") {
-  const f = escapeHtml(fill);
+function shapeSvg(shape, fill = "#38bdf8", stroke = "#0f172a", strokeWidth = 4, fillEnabled = true) {
+  const f = fillEnabled ? escapeHtml(fill) : "none";
   const s = escapeHtml(stroke);
+  const sw = Math.max(0, Number(strokeWidth) || 0);
   const shapes = {
-    rect: `<rect x="5" y="15" width="110" height="90" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    "rounded-rect": `<rect x="5" y="15" width="110" height="90" rx="18" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    circle: `<circle cx="60" cy="60" r="50" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    ellipse: `<ellipse cx="60" cy="60" rx="52" ry="42" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    triangle: `<polygon points="60,8 112,108 8,108" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    diamond: `<polygon points="60,5 115,60 60,115 5,60" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    hexagon: `<polygon points="32,10 88,10 112,60 88,110 32,110 8,60" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    star: `<polygon points="60,5 74,43 115,43 82,68 94,108 60,84 26,108 38,68 5,43 46,43" fill="${f}" stroke="${s}" stroke-width="3"/>`,
-    arrow: `<path d="M5 45h72V20l38 40-38 40V75H5z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    "left-arrow": `<path d="M115 45H43V20L5 60l38 40V75h72z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    "up-arrow": `<path d="M45 115V43H20L60 5l40 38H75v72z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    "down-arrow": `<path d="M45 5v72H20l40 38 40-38H75V5z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    line: `<line x1="8" y1="60" x2="112" y2="60" stroke="${s}" stroke-width="6" stroke-linecap="round"/>`,
-    callout: `<path d="M8 8h104v72H42l-24 28v-28H8z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
-    cross: `<path d="M42 5h36v37h37v36H78v37H42V78H5V42h37z" fill="${f}" stroke="${s}" stroke-width="3"/>`,
+    rect: `<rect x="5" y="15" width="110" height="90" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "rounded-rect": `<rect x="5" y="15" width="110" height="90" rx="18" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    circle: `<circle cx="60" cy="60" r="50" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    ellipse: `<ellipse cx="60" cy="60" rx="52" ry="42" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    triangle: `<polygon points="60,8 112,108 8,108" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    diamond: `<polygon points="60,5 115,60 60,115 5,60" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    pentagon: `<polygon points="60,5 113,43 93,110 27,110 7,43" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    hexagon: `<polygon points="32,10 88,10 112,60 88,110 32,110 8,60" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    octagon: `<polygon points="40,5 80,5 112,37 112,83 80,115 40,115 8,83 8,37" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    parallelogram: `<polygon points="32,20 112,20 88,100 8,100" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    trapezoid: `<polygon points="32,20 88,20 112,100 8,100" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    star: `<polygon points="60,5 74,43 115,43 82,68 94,108 60,84 26,108 38,68 5,43 46,43" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "star-4": `<polygon points="60,5 70,48 115,60 70,72 60,115 50,72 5,60 50,48" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "star-6": `<polygon points="60,5 73,32 103,32 79,49 88,78 60,61 32,78 41,49 17,32 47,32" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    cross: `<path d="M42 5h36v37h37v36H78v37H42V78H5V42h37z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "plus-shape": `<path d="M42 5h36v37h37v36H78v37H42V78H5V42h37z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    frame: `<path d="M5 5h110v110H5zm20 20v70h70V25z" fill="${f}" fill-rule="evenodd" stroke="${s}" stroke-width="${sw}"/>`,
+    chevron: `<polygon points="8,8 76,8 112,60 76,112 8,112 44,60" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    banner: `<polygon points="5,20 90,20 112,60 90,100 5,100 20,60" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    arrow: `<path d="M5 45h72V20l38 40-38 40V75H5z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "left-arrow": `<path d="M115 45H43V20L5 60l38 40V75h72z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "up-arrow": `<path d="M45 115V43H20L60 5l40 38H75v72z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "down-arrow": `<path d="M45 5v72H20l40 38 40-38H75V5z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "double-arrow": `<path d="M30 45H90V20l30 40-30 40V75H30v25L0 60l30-40z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    line: `<line x1="8" y1="60" x2="112" y2="60" stroke="${s}" stroke-width="${Math.max(1, sw)}" stroke-linecap="round"/>`,
+    callout: `<path d="M8 8h104v72H42l-24 28v-28H8z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "speech-bubble": `<path d="M10 12h100v66H48l-24 24v-24H10z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    cloud: `<path d="M30 95a25 25 0 0 1-3-49A32 32 0 0 1 86 28a25 25 0 0 1 25 29 23 23 0 0 1-14 38z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    heart: `<path d="M60 104S8 72 8 36a25 25 0 0 1 52-10A25 25 0 0 1 112 36c0 36-52 68-52 68z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    lightning: `<polygon points="68,5 25,63 51,63 43,115 95,51 67,51 82,5" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "flow-process": `<rect x="8" y="28" width="104" height="64" rx="3" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "flow-decision": `<polygon points="60,5 115,60 60,115 5,60" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "flow-terminator": `<rect x="8" y="30" width="104" height="60" rx="30" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "flow-document": `<path d="M8 20h104v66c-28 14-48-14-76 0-12 6-20 6-28 4z" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    "flow-data": `<polygon points="24,25 112,25 96,95 8,95" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    cylinder: `<path d="M8 20v72c0 10 24 18 52 18s52-8 52-18V20" fill="${f}" stroke="${s}" stroke-width="${sw}"/><ellipse cx="60" cy="20" rx="52" ry="15" fill="${f}" stroke="${s}" stroke-width="${sw}"/>`,
+    cube: `<path d="M30 30l30-20 30 20v50l-30 20-30-20z" fill="${f}" stroke="${s}" stroke-width="${sw}"/><path d="M30 30l30 20 30-20M60 50v50" fill="none" stroke="${s}" stroke-width="${sw}"/>`
   };
-  return `<svg viewBox="0 0 120 120" width="120" height="120" xmlns="http://www.w3.org/2000/svg">${shapes[shape] || shapes.rect}</svg>`;
+  return `<svg viewBox="0 0 120 120" width="120" height="120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${shapes[shape] || shapes.rect}</svg>`;
 }
 
-function insertShape(shape = "rect", fill = "#38bdf8", stroke = "#0f172a") {
+function insertShape(shape = "rect", fill = "#38bdf8", stroke = "#0f172a", options = {}) {
+  const safeShape = SHAPES.includes(shape) ? shape : "rect";
+  const strokeWidth = Math.max(0, Math.min(24, Number(options.strokeWidth ?? 4) || 0));
+  const width = Math.max(8, Math.min(1600, Number(options.width ?? 120) || 120));
+  const height = Math.max(8, Math.min(1600, Number(options.height ?? 120) || 120));
+  const rotation = Number(options.rotation ?? 0) || 0;
+  const opacity = Math.max(0, Math.min(100, Number(options.opacity ?? 100)));
+  const fillEnabled = options.fillEnabled ?? true;
+  const shadow = options.shadow === "drop" ? "drop-shadow(0 8px 10px rgba(15,23,42,.28))" : options.shadow === "3d" ? "drop-shadow(5px 5px 0 rgba(15,23,42,.22))" : "";
+  const label = shapeLabel(safeShape);
+  const style = `width:${width}px;height:${height}px;opacity:${opacity / 100};transform:rotate(${rotation}deg);${shadow ? `filter:${shadow};` : ""}`;
   insertAtCursor(
-    `<span class="document-shape document-shape-${escapeHtml(shape)}" data-shape="${escapeHtml(shape)}" data-fill="${escapeHtml(fill)}" data-stroke="${escapeHtml(stroke)}" role="img" aria-label="${escapeHtml(shape)} shape">${shapeSvg(shape, fill, stroke)}</span>`,
+    `<span class="document-shape document-shape-${escapeHtml(safeShape)}" data-shape="${escapeHtml(safeShape)}" data-fill="${escapeHtml(fill)}" data-stroke="${escapeHtml(stroke)}" data-stroke-width="${strokeWidth}" data-fill-enabled="${fillEnabled}" style="${escapeHtml(style)}" role="img" aria-label="${escapeHtml(label)}">${shapeSvg(safeShape, fill, stroke, strokeWidth, fillEnabled)}</span>`,
   );
 }
 
@@ -2190,6 +2227,112 @@ function mountReview() {
   /* panel is injected in mountExpansion */
 }
 
+const BUTTON_ICONS = {
+  // Home
+  "format-painter": "paint-roller", "format-painter-lock": "lock", "copy-btn": "copy", "cut-btn": "scissors", "paste-btn": "clipboard-paste",
+  // Insert
+  "insert-shape-btn": "shapes", "insert-equation": "sigma", "insert-chart": "chart-column", "insert-page-number": "hash",
+  "insert-page-count": "hash", "insert-page-number-caption": "hash", "insert-header": "layout-template", "insert-footer": "layout-template",
+  "apply-image-alt": "image", "image-decorative": "check", "insert-image-caption": "image", "apply-object-wrapping": "align-left",
+  "insert-figure-caption": "image", "word-import": "upload", "paste-special": "clipboard", "insert-symbol": "smile",
+  // Design
+  "apply-accent-color": "palette", "create-theme": "palette", "delete-theme": "trash-2", "reset-theme": "rotate-ccw",
+  "create-named-style": "type", "apply-named-style": "check", "modify-named-style": "pencil", "reset-named-style": "rotate-ccw",
+  "delete-named-style": "trash-2", "apply-paragraph-spacing": "align-left", "apply-line-spacing": "align-left",
+  // Layout
+  "insert-section": "layout-template", "insert-page-break": "separator-horizontal", "page-break": "separator-horizontal",
+  // References
+  "insert-toc": "list", "refresh-toc": "refresh-cw", "insert-footnote": "sigma", "insert-endnote": "sigma",
+  "insert-caption-figure": "image", "insert-caption-table": "table", "insert-caption-equation": "sigma",
+  "insert-table-of-figures": "image", "insert-table-of-tables": "table", "insert-table-of-equations": "sigma",
+  "insert-bookmark": "bookmark", "insert-cross-ref": "link", "refresh-cross-refs": "refresh-cw",
+  "insert-bibliography": "book-open", "insert-citation": "quote", "add-reference": "plus", "refresh-references": "refresh-cw",
+  "insert-index-entry": "list", "insert-index": "list",
+  // Review
+  "track-changes-toggle": "pencil", "update-word-count": "type", "add-comment": "message-square",
+  "accept-change": "check", "reject-change": "x", "accept-all-changes": "check", "reject-all-changes": "x",
+  "save-version": "save", "refresh-versions": "refresh-cw", "run-accessibility": "shield-check",
+  // View
+  "view-print-layout": "file-text", "view-read-mode": "eye", "view-web-layout": "layout-dashboard", "view-draft": "type",
+  "view-outline": "list", "view-navigation": "panel-left", "view-ruler": "align-left", "view-split": "columns-3",
+  "view-new-window": "maximize-2", "zoom-out": "minus", "zoom-in": "plus", "zoom-100": "check", "zoom-page-width": "maximize-2",
+  "zoom-one-page": "square", "zoom-two-pages": "columns-3",
+  // Draw + contextual
+  "open-drawing": "pen-tool", "open-whiteboards-expansion": "shapes", "open-quick-draw-expansion": "paint-roller",
+  "open-image-editor-expansion": "wand-sparkles", "open-table-editor-expansion": "table-properties",
+  // File
+  "file-new": "book-plus", "file-open": "folder-open", "file-save": "save", "file-save-as": "save", "file-print": "printer",
+  "file-export": "download", "file-options": "settings",
+  // Mailings
+  "insert-merge-field": "plus", "preview-recipient": "eye", "finish-mail-merge": "check",
+  // Help
+  "help-shortcuts": "keyboard", "help-guide": "book-open", "help-support": "circle-help", "help-feedback": "message-square",
+  // Find & Replace
+  "replace-btn": "replace", "replace-all-btn": "replace-all", "replace-all-book-btn": "replace-all",
+  "search-prev": "chevron-left", "search-next": "chevron-right", "search-close": "x", "search-btn": "search"
+};
+
+const KEYWORD_ICONS = [
+  ["format-painter", "paint-roller"], ["copy", "copy"], ["cut", "scissors"], ["paste", "clipboard-paste"],
+  ["comment", "message-square"], ["reply", "message-square"], ["resolve", "check"], ["delete", "trash-2"], ["remove", "trash-2"],
+  ["accept", "check"], ["reject", "x"], ["apply", "check"], ["insert", "plus"], ["add", "plus"], ["create", "plus"],
+  ["refresh", "refresh-cw"], ["update", "refresh-cw"], ["restore", "rotate-ccw"], ["reset", "rotate-ccw"],
+  ["edit", "pencil"], ["modify", "pencil"], ["rename", "pencil"], ["save", "save"], ["export", "download"], ["print", "printer"],
+  ["table", "table"], ["chart", "chart-column"], ["image", "image"], ["picture", "image"], ["shape", "shapes"], ["symbol", "smile"],
+  ["footnote", "sigma"], ["endnote", "sigma"], ["citation", "quote"], ["reference", "link"], ["bookmark", "bookmark"],
+  ["caption", "image"], ["page", "file-text"], ["section", "layout-template"], ["break", "separator-horizontal"],
+  ["theme", "palette"], ["style", "type"], ["spacing", "align-left"], ["indent", "align-left"], ["margin", "align-left"],
+  ["orientation", "layout-template"], ["layout", "layout-template"], ["accessibility", "shield-check"], ["word count", "type"],
+  ["zoom", "maximize-2"], ["view", "eye"], ["navigation", "panel-left"], ["help", "circle-help"], ["shortcut", "keyboard"]
+];
+
+let scheduledRibbonIcons = false;
+let ribbonIconObserver = null;
+
+function iconNameForButton(button) {
+  if (BUTTON_ICONS[button.id]) return BUTTON_ICONS[button.id];
+  const dataTab = button.dataset.ribbonTab;
+  const tab = RIBBON_TABS.find(([id]) => id === dataTab);
+  if (tab?.[2]) return tab[2];
+  if (dataTab === "image") return "image"; if (dataTab === "table") return "table";
+  if (button.dataset.changeAction === "accept") return "check"; if (button.dataset.changeAction === "reject") return "x";
+  if (button.dataset.refAction === "insert") return "quote"; if (button.dataset.refAction === "delete") return "trash-2";
+  if (button.dataset.versionAction === "restore") return "rotate-ccw"; if (button.dataset.styleAction === "apply") return "check";
+  if (button.dataset.themeId) return "palette"; if (button.dataset.navHeading) return "list"; if (button.dataset.break) return "separator-horizontal";
+  const haystack = `${button.id || ""} ${button.textContent || ""} ${button.title || ""} ${button.getAttribute("aria-label") || ""}`.toLowerCase();
+  return KEYWORD_ICONS.find(([needle]) => haystack.includes(needle))?.[1] || "sparkles";
+}
+
+function enhanceRibbonButtons(root = document) {
+  const selector = ".formatting-toolbar button,.ribbon-tabs button,.expansion-panel button,.editor-topbar button,.properties-inspector button,.editor-statusbar button";
+  const buttons = root.matches?.("button") ? [root, ...root.querySelectorAll(selector)] : [...(root.querySelectorAll?.(selector) || [])];
+  buttons.forEach((button) => {
+    if (button.querySelector("svg,i[data-lucide]")) return;
+    if (button.classList.contains("symbol-btn") || button.classList.contains("theme-card") || button.classList.contains("crop-handle")) return;
+    if (button.classList.contains("command-result")) return;
+    const icon = document.createElement("i");
+    icon.dataset.lucide = iconNameForButton(button);
+    icon.setAttribute("aria-hidden", "true");
+    icon.className = "button-leading-icon";
+    button.prepend(icon);
+    button.classList.add("btn-with-icon");
+    if (!button.getAttribute("aria-label") && !button.textContent.trim() && button.title) button.setAttribute("aria-label", button.title);
+  });
+  refreshIcons(root);
+}
+
+function scheduleRibbonIcons() {
+  if (scheduledRibbonIcons) return;
+  scheduledRibbonIcons = true;
+  requestAnimationFrame(() => { scheduledRibbonIcons = false; enhanceRibbonButtons(); });
+}
+
+function observeRibbonIcons() {
+  if (ribbonIconObserver || typeof MutationObserver === "undefined") return;
+  ribbonIconObserver = new MutationObserver(scheduleRibbonIcons);
+  ribbonIconObserver.observe(document.body, { childList: true, subtree: true });
+}
+
 function mountExpansion() {
   injectTabs();
   injectFormattingControls();
@@ -2206,6 +2349,8 @@ function mountExpansion() {
   injectDrawPanel();
   injectContextualPanels();
   wireOriginalPageControls();
+  enhanceRibbonButtons();
+  scheduleRibbonIcons();
 }
 
 function wireOriginalPageControls() {
@@ -2232,12 +2377,12 @@ function injectTabs() {
   tabs.setAttribute("role", "tablist");
   tabs.innerHTML =
     RIBBON_TABS.map(
-      ([id, label], i) =>
-        `<button type="button" role="tab" data-ribbon-tab="${id}" class="${i === 1 ? "active" : ""}" aria-selected="${i === 1}">${label}</button>`,
+      ([id, label, icon], i) =>
+        `<button type="button" role="tab" data-ribbon-tab="${id}" class="${i === 1 ? "active" : ""}" aria-selected="${i === 1}"><i data-lucide="${icon}" aria-hidden="true"></i><span>${label}</span></button>`,
     ).join("") +
-    `<button type="button" role="tab" data-ribbon-tab="image" class="contextual-image" hidden aria-selected="false">Picture Format</button>
-     <button type="button" role="tab" data-ribbon-tab="table" class="contextual-table" hidden aria-selected="false">Table Design</button>
-     <button type="button" id="ribbon-collapse" title="Collapse or expand ribbon">▾</button><button type="button" id="ribbon-customize" title="Customize ribbon">⚙</button>`;
+    `<button type="button" role="tab" data-ribbon-tab="image" class="contextual-image" hidden aria-selected="false"><i data-lucide="image" aria-hidden="true"></i><span>Picture Format</span></button>
+     <button type="button" role="tab" data-ribbon-tab="table" class="contextual-table" hidden aria-selected="false"><i data-lucide="table" aria-hidden="true"></i><span>Table Design</span></button>
+     <button type="button" id="ribbon-collapse" title="Collapse or expand ribbon"><i data-lucide="chevron-down" aria-hidden="true"></i></button><button type="button" id="ribbon-customize" title="Customize ribbon"><i data-lucide="settings" aria-hidden="true"></i></button>`;
   formatting.parentNode.insertBefore(tabs, formatting);
   ribbon = tabs;
   const panel = document.createElement("div");
@@ -2422,7 +2567,23 @@ function injectInsertPanel() {
     "insert",
     "Insert",
     `
-  <div class="expansion-grid"><label>Shape<select id="insert-shape">${SHAPES.map((shape) => `<option value="${shape}">${shape}</option>`).join("")}</select></label><label>Fill<input type="color" id="shape-fill" value="#38bdf8"></label><label>Stroke<input type="color" id="shape-stroke" value="#0f172a"></label><button type="button" id="insert-shape-btn">Insert shape</button></div>
+  <section class="shape-gallery-panel" aria-label="Shape gallery">
+    <input type="hidden" id="insert-shape" value="rect">
+    <div class="shape-gallery-tools expansion-grid">
+      <label>Search shapes<input id="shape-search" type="search" placeholder="Rectangle, arrow, cloud…"></label>
+      <label>Fill<input type="color" id="shape-fill" value="#38bdf8"></label>
+      <label class="check"><input type="checkbox" id="shape-fill-enabled" checked> Fill shape</label>
+      <label>Stroke<input type="color" id="shape-stroke" value="#0f172a"></label>
+      <label>Stroke width<input id="shape-stroke-width" type="number" min="0" max="24" step="0.5" value="4"></label>
+      <label>Width (px)<input id="shape-width" type="number" min="8" max="1600" value="120"></label>
+      <label>Height (px)<input id="shape-height" type="number" min="8" max="1600" value="120"></label>
+      <label>Rotation°<input id="shape-rotation" type="number" min="-360" max="360" value="0"></label>
+      <label>Opacity<input id="shape-opacity" type="range" min="0" max="100" value="100"></label>
+      <label>Shadow<select id="shape-shadow"><option value="none">None</option><option value="drop">Drop shadow</option><option value="3d">3D shadow</option></select></label>
+    </div>
+    <div id="shape-gallery" class="shape-gallery" aria-label="Choose a shape"></div>
+    <div class="shape-gallery-actions"><button type="button" id="insert-shape-btn" class="btn-primary"><i data-lucide="plus"></i> Insert selected shape</button><button type="button" id="apply-shape-style">Apply style to selected shape</button></div>
+  </section>
   <div class="expansion-grid"><label>Symbol<input id="symbol-search" placeholder="Search symbols"></label><div class="symbol-grid" id="symbol-grid"></div></div>
   <div class="expansion-grid"><label>Equation (LaTeX subset)<textarea id="equation-latex" rows="3">x^2 + y^2 = z^2</textarea></label><label class="check"><input type="checkbox" id="equation-display" checked> Display equation</label><label class="check"><input type="checkbox" id="equation-numbered"> Numbered</label><button type="button" id="insert-equation">Insert equation</button><div id="equation-preview" class="equation-preview"></div></div>
   <div class="expansion-grid"><label>Chart type<select id="chart-type"><option value="column">Column</option><option value="bar">Bar</option><option value="line">Line</option><option value="area">Area</option><option value="pie">Pie</option><option value="doughnut">Doughnut</option><option value="scatter">Scatter</option></select></label><label>Title<input id="chart-title" value="Chart"></label><label>Data (Label,Value per line)<textarea id="chart-data" rows="4">A,3\nB,7\nC,5</textarea></label><button type="button" id="insert-chart">Insert chart</button></div>
@@ -2433,6 +2594,51 @@ function injectInsertPanel() {
   );
   wireInsertPanel();
 }
+function renderShapeGallery(filter = "") {
+  const host = document.getElementById("shape-gallery");
+  if (!host) return;
+  const query = String(filter || "").trim().toLowerCase();
+  const shapes = SHAPES.filter((shape) => !query || `${shape} ${shapeLabel(shape)}`.toLowerCase().includes(query));
+  host.innerHTML = shapes.length ? shapes.map((shape) => `
+    <button type="button" class="shape-gallery-item ${selectedShape === shape ? "active" : ""}" data-shape="${escapeHtml(shape)}" title="${escapeHtml(shapeLabel(shape))}" aria-label="${escapeHtml(shapeLabel(shape))}" aria-pressed="${selectedShape === shape}">
+      ${shapeSvg(shape, "#dbeafe", "#1e3a8a", 3, true)}
+      <span>${escapeHtml(shapeLabel(shape))}</span>
+    </button>`).join("") : '<p class="shape-gallery-empty">No shapes match. Try “arrow”, “star”, or “flow”.</p>';
+  host.querySelectorAll("[data-shape]").forEach((button) => button.addEventListener("click", () => {
+    selectedShape = button.dataset.shape;
+    const hidden = document.getElementById("insert-shape");
+    if (hidden) hidden.value = selectedShape;
+    renderShapeGallery(document.getElementById("shape-search")?.value || "");
+  }));
+}
+
+function findSelectedShape() {
+  const sel = window.getSelection();
+  let node = sel?.anchorNode;
+  if (node?.nodeType === 3) node = node.parentElement;
+  return node?.closest?.(".document-shape") || document.querySelector("#page-content .document-shape.selected") || insertedContentNode()?.closest?.(".document-shape") || null;
+}
+
+function applyShapeStyle() {
+  const shape = findSelectedShape();
+  if (!shape) { toast("Select a shape first.", "warning"); return; }
+  const kind = shape.dataset.shape || "rect";
+  const fill = document.getElementById("shape-fill")?.value || "#38bdf8";
+  const stroke = document.getElementById("shape-stroke")?.value || "#0f172a";
+  const strokeWidth = Math.max(0, Number(document.getElementById("shape-stroke-width")?.value) || 0);
+  const fillEnabled = document.getElementById("shape-fill-enabled")?.checked ?? true;
+  const width = Math.max(8, Number(document.getElementById("shape-width")?.value) || 120);
+  const height = Math.max(8, Number(document.getElementById("shape-height")?.value) || 120);
+  const rotation = Number(document.getElementById("shape-rotation")?.value) || 0;
+  const opacity = Math.max(0, Math.min(100, Number(document.getElementById("shape-opacity")?.value) || 0));
+  const shadowValue = document.getElementById("shape-shadow")?.value || "none";
+  const shadow = shadowValue === "drop" ? "drop-shadow(0 8px 10px rgba(15,23,42,.28))" : shadowValue === "3d" ? "drop-shadow(5px 5px 0 rgba(15,23,42,.22))" : "";
+  shape.innerHTML = shapeSvg(kind, fill, stroke, strokeWidth, fillEnabled);
+  shape.style.width = `${width}px`; shape.style.height = `${height}px`; shape.style.opacity = String(opacity / 100); shape.style.transform = `rotate(${rotation}deg)`; shape.style.filter = shadow;
+  shape.dataset.fill = fill; shape.dataset.stroke = stroke; shape.dataset.strokeWidth = String(strokeWidth); shape.dataset.fillEnabled = String(fillEnabled);
+  changed();
+}
+
 function renderSymbols(filter = "") {
   const host = document.getElementById("symbol-grid");
   if (!host) return;
@@ -2455,18 +2661,26 @@ function renderSymbols(filter = "") {
 }
 function wireInsertPanel() {
   renderSymbols();
-  document
-    .getElementById("symbol-search")
-    ?.addEventListener("input", (e) => renderSymbols(e.target.value));
-  document
-    .getElementById("insert-shape-btn")
-    ?.addEventListener("click", () =>
-      insertShape(
-        document.getElementById("insert-shape")?.value || "rect",
-        document.getElementById("shape-fill")?.value || "#38bdf8",
-        document.getElementById("shape-stroke")?.value || "#0f172a",
-      ),
-    );
+  renderShapeGallery();
+  document.getElementById("symbol-search")?.addEventListener("input", (e) => renderSymbols(e.target.value));
+  document.getElementById("shape-search")?.addEventListener("input", (e) => renderShapeGallery(e.target.value));
+  document.getElementById("insert-shape-btn")?.addEventListener("click", () =>
+    insertShape(
+      document.getElementById("insert-shape")?.value || selectedShape || "rect",
+      document.getElementById("shape-fill")?.value || "#38bdf8",
+      document.getElementById("shape-stroke")?.value || "#0f172a",
+      {
+        strokeWidth: Number(document.getElementById("shape-stroke-width")?.value ?? 4),
+        width: Number(document.getElementById("shape-width")?.value) || 120,
+        height: Number(document.getElementById("shape-height")?.value) || 120,
+        rotation: Number(document.getElementById("shape-rotation")?.value) || 0,
+        opacity: Number(document.getElementById("shape-opacity")?.value ?? 100),
+        fillEnabled: document.getElementById("shape-fill-enabled")?.checked ?? true,
+        shadow: document.getElementById("shape-shadow")?.value || "none"
+      },
+    ),
+  );
+  document.getElementById("apply-shape-style")?.addEventListener("click", applyShapeStyle);
   document
     .getElementById("insert-equation")
     ?.addEventListener("click", () =>
@@ -3721,6 +3935,11 @@ function injectCommandPalette() {
 let commandPaletteCommands = [];
 let commandPaletteActive = 0;
 
+function iconNameForCommand(command) {
+  const text = `${command?.label || ""} ${command?.keywords || ""}`.toLowerCase();
+  return KEYWORD_ICONS.find(([needle]) => text.includes(needle))?.[1] || "sparkles";
+}
+
 function setCommandPaletteActive(index) {
   if (!commandPaletteCommands.length) return;
   commandPaletteActive = Math.max(0, Math.min(index, commandPaletteCommands.length - 1));
@@ -3759,7 +3978,7 @@ function renderCommands() {
   commandPaletteActive = 0;
   host.innerHTML = commandPaletteCommands.length ? commandPaletteCommands.map((command, i) => `
     <button type="button" class="command-result" id="command-palette-result-${i}" role="option" aria-selected="${i === 0}" data-command-index="${i}">
-      ${escapeHtml(command.label)}<small>${escapeHtml(command.keywords || "")}${recent.includes(command.label) && !query ? " · recent" : ""}</small>
+      <span class="command-result-heading"><i data-lucide="${iconNameForCommand(command)}" aria-hidden="true"></i><span>${escapeHtml(command.label)}</span></span><small>${escapeHtml(command.keywords || "")}${recent.includes(command.label) && !query ? " · recent" : ""}</small>
     </button>`).join("") : '<p class="command-palette-empty">No matching commands. Try another word.</p>';
   host.setAttribute("role", "listbox");
   const input = document.getElementById("command-palette-input");
@@ -3887,6 +4106,7 @@ export function initEditorExpansion(options = {}) {
   };
   currentLayout = normalizeLayout(options.layout || currentLayout);
   mountExpansion();
+  observeRibbonIcons();
   syncLayoutControls();
   applyLayout();
   renderThemes();

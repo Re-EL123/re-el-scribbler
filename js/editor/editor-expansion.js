@@ -2307,16 +2307,20 @@ function enhanceRibbonButtons(root = document) {
   const selector = ".formatting-toolbar button,.ribbon-tabs button,.expansion-panel button,.editor-topbar button,.properties-inspector button,.editor-statusbar button";
   const buttons = root.matches?.("button") ? [root, ...root.querySelectorAll(selector)] : [...(root.querySelectorAll?.(selector) || [])];
   buttons.forEach((button) => {
-    if (button.querySelector("svg,i[data-lucide]")) return;
-    if (button.classList.contains("symbol-btn") || button.classList.contains("theme-card") || button.classList.contains("crop-handle")) return;
-    if (button.classList.contains("command-result")) return;
-    const icon = document.createElement("i");
-    icon.dataset.lucide = iconNameForButton(button);
-    icon.setAttribute("aria-hidden", "true");
-    icon.className = "button-leading-icon";
-    button.prepend(icon);
-    button.classList.add("btn-with-icon");
-    if (!button.getAttribute("aria-label") && !button.textContent.trim() && button.title) button.setAttribute("aria-label", button.title);
+    const hasIcon = Boolean(button.querySelector("svg,i[data-lucide]"));
+    if (!hasIcon && !button.classList.contains("symbol-btn") && !button.classList.contains("theme-card") && !button.classList.contains("crop-handle") && !button.classList.contains("command-result")) {
+      const icon = document.createElement("i");
+      icon.dataset.lucide = iconNameForButton(button);
+      icon.setAttribute("aria-hidden", "true");
+      icon.className = "button-leading-icon";
+      button.prepend(icon);
+      button.classList.add("btn-with-icon");
+    }
+    if (button.closest(".formatting-toolbar") && !button.querySelector(".btn-label") && !button.textContent.trim()) {
+      const label = button.getAttribute("aria-label") || button.title || button.id.replace(/-btn$/, "").replace(/-/g, " ");
+      if (label) { const span = document.createElement("span"); span.className = "btn-label"; span.textContent = label; button.append(span); button.classList.add("btn-with-icon"); }
+    }
+    if (!button.getAttribute("aria-label") && button.title) button.setAttribute("aria-label", button.title);
   });
   refreshIcons(root);
 }
@@ -2450,6 +2454,288 @@ function enhanceRibbonGroups() {
   document.querySelectorAll(".expansion-panel .expansion-section > .ribbon-group").forEach((group) => insertRibbonDividers(group.parentElement));
 }
 
+const SCREEN_TIPS = {
+  "format-painter": ["Format Painter", "", "Capture formatting from a selection, then apply it to another selection."],
+  "format-painter-lock": ["Keep", "", "Keep Format Painter active for repeated applications."],
+  "copy-btn": ["Copy", "Ctrl/Cmd+C", "Copy the current selection."],
+  "cut-btn": ["Cut", "Ctrl/Cmd+X", "Cut the current selection to the clipboard."],
+  "paste-btn": ["Paste", "Ctrl/Cmd+V", "Paste at the insertion point."],
+  "paste-split-toggle": ["Paste options", "", "Choose source formatting, merged formatting, destination matching, or text only."],
+  "bold-btn": ["Bold", "Ctrl/Cmd+B", "Make selected text bold."],
+  "italic-btn": ["Italic", "Ctrl/Cmd+I", "Italicize selected text."],
+  "underline-btn": ["Underline", "Ctrl/Cmd+U", "Underline selected text."],
+  "strike-btn": ["Strikethrough", "Ctrl/Cmd+Shift+X", "Draw a line through selected text."],
+  "code-btn": ["Inline Code", "", "Format selected text as inline code."],
+  "sub-btn": ["Subscript", "", "Move selected text below the baseline."],
+  "sup-btn": ["Superscript", "", "Move selected text above the baseline."],
+  "link-btn": ["Insert Link", "Ctrl/Cmd+K", "Create or edit a hyperlink."],
+  "toolbar-text-color": ["Text Colour", "", "Choose a colour for selected text."],
+  "toolbar-highlight-color": ["Highlight Colour", "", "Choose a background highlight colour."],
+  "clear-format-btn": ["Clear Formatting", "", "Remove inline and block formatting from the selection."],
+  "outdent-btn": ["Decrease Indent", "", "Reduce indentation."],
+  "indent-btn": ["Increase Indent", "", "Increase indentation."],
+  "text-style": ["Styles", "", "Apply a paragraph or character style."],
+  "align-left": ["Align Left", "", "Align selected paragraphs left."],
+  "align-center": ["Align Center", "", "Center selected paragraphs."],
+  "align-right": ["Align Right", "", "Align selected paragraphs right."],
+  "align-justify": ["Justify", "", "Justify selected paragraphs."],
+  "bullets": ["Bullets", "", "Start a bulleted list."],
+  "numbers": ["Numbers", "", "Start a numbered list."],
+  "insert-image": ["Insert Image", "", "Insert or upload an image."],
+  "insert-drawing": ["Drawing", "", "Insert a quick drawing."],
+  "insert-table": ["Table", "", "Insert a table."],
+  "insert-shape-btn": ["Insert Shape", "", "Insert the selected real SVG shape."],
+  "insert-chart": ["Insert Chart", "", "Create a chart from table-style data."],
+  "insert-equation": ["Insert Equation", "", "Insert a rendered equation."],
+  "insert-toc": ["Table of Contents", "", "Insert an automatically generated contents list."],
+  "add-comment": ["Add Comment", "", "Attach a review comment to selected content."],
+  "track-changes-toggle": ["Track Changes", "", "Mark insertions, deletions, and formatting changes."],
+  "accept-change": ["Accept", "", "Accept the current tracked change."],
+  "reject-change": ["Reject", "", "Reject the current tracked change."],
+  "accept-all-changes": ["Accept All", "", "Accept all tracked changes in this chapter."],
+  "reject-all-changes": ["Reject All", "", "Reject all tracked changes in this chapter."],
+  "proofread-status": ["Spelling & Grammar", "", "Check grammar, spelling, clarity, and punctuation."],
+  "proofread-split-toggle": ["Proofreading options", "", "Choose proofread, grammar, spelling, or clarity checks."]
+};
+
+function applyScreenTips(root = document) {
+  const buttons = [...(root.querySelectorAll?.(".formatting-toolbar button,.ribbon-tabs button,.expansion-panel button,.editor-topbar button,.properties-inspector button,.editor-statusbar button") || [])];
+  buttons.forEach((button) => {
+    const id = button.id;
+    const inferredLabel = button.getAttribute("aria-label") || button.title || button.textContent.trim().replace(/\s+/g, " ").slice(0, 80) || "Command";
+    const tip = SCREEN_TIPS[id] || [inferredLabel, button.getAttribute("aria-keyshortcuts") || "", button.title || `Use ${inferredLabel}.`];
+    const [name, shortcut = "", description = ""] = tip;
+    const shortcutText = shortcut ? `Shortcut: ${shortcut}` : "";
+    const screenTip = [name, shortcutText, description].filter(Boolean).join("\n");
+    button.dataset.screenTip = screenTip;
+    button.title = screenTip;
+    if (!button.getAttribute("aria-label") && !button.textContent.trim()) button.setAttribute("aria-label", name);
+  });
+}
+
+function renderRibbonState() {
+  const target = editor();
+  const readOnly = document.body.classList.contains("view-read-mode") || document.body.classList.contains("protected-view") || target?.getAttribute("contenteditable") === "false";
+  const hasSelection = Boolean(window.getSelection()?.toString().trim()) || Boolean(window.getSelection()?.rangeCount && !window.getSelection().isCollapsed);
+  const setProtectedDisabled = (button, disabled) => {
+    if (!button) return;
+    if (disabled) { button.dataset.protectedViewDisabled = "true"; button.disabled = true; }
+    else if (button.dataset.protectedViewDisabled === "true") { button.disabled = false; delete button.dataset.protectedViewDisabled; }
+  };
+  [...document.querySelectorAll(".formatting-toolbar button,.expansion-panel button")].forEach((button) => setProtectedDisabled(button, readOnly));
+  if (!readOnly) {
+    const copy = document.getElementById("copy-btn"); if (copy) copy.disabled = !hasSelection;
+    const cut = document.getElementById("cut-btn"); if (cut) cut.disabled = !hasSelection;
+    const painter = document.getElementById("format-painter"); if (painter) painter.disabled = !target;
+    const painterKeep = document.getElementById("format-painter-lock"); if (painterKeep) painterKeep.disabled = !target;
+  }
+}
+
+function prepareGroupDropdowns(root = document) {
+  const groups = [...(root.querySelectorAll?.(".formatting-toolbar .ribbon-group") || [])];
+  groups.forEach((group) => {
+    if (group.querySelector(".ribbon-group-menu-btn")) return;
+    const content = group.querySelector(".ribbon-group-content");
+    if (!content) return;
+    const label = group.querySelector(".ribbon-group-label")?.textContent || group.getAttribute("aria-label") || "Commands";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ribbon-group-menu-btn";
+    button.title = `${label} commands`;
+    button.setAttribute("aria-label", `${label} commands`);
+    button.setAttribute("aria-expanded", "false");
+    button.innerHTML = `<i data-lucide="ellipsis" aria-hidden="true"></i><span class="group-menu-label">${escapeHtml(label)}</span>`;
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const open = !group.classList.contains("group-open");
+      document.querySelectorAll(".formatting-toolbar .ribbon-group.group-open").forEach((item) => { item.classList.remove("group-open"); item.querySelector(".ribbon-group-menu-btn")?.setAttribute("aria-expanded", "false"); });
+      group.classList.toggle("group-open", open); button.setAttribute("aria-expanded", String(open));
+    });
+    group.insertBefore(button, content);
+  });
+}
+
+function updateRibbonDensity() {
+  const width = window.innerWidth || document.documentElement.clientWidth || 1200;
+  document.body.classList.toggle("ribbon-compact", width <= 1150);
+  document.body.classList.toggle("ribbon-icon-only", width <= 900);
+  document.body.classList.toggle("ribbon-group-dropdowns", width <= 760);
+  document.body.classList.toggle("ribbon-touch-mode", document.body.classList.contains("touch-mode"));
+  if (width > 760) document.querySelectorAll(".formatting-toolbar .ribbon-group.group-open").forEach((group) => group.classList.remove("group-open"));
+}
+
+const KEYTIP_CHARS = "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+function showKeyTips() {
+  const buttons = [...document.querySelectorAll(".ribbon-tabs [data-ribbon-tab],.formatting-toolbar button,.expansion-panel button")].filter((button) => !button.hidden && !button.disabled);
+  let index = 0;
+  buttons.forEach((button) => {
+    const key = KEYTIP_CHARS[index % KEYTIP_CHARS.length]; index += 1; button.dataset.keytip = key;
+    let badge = button.querySelector(":scope > .keytip"); if (!badge) { badge = document.createElement("span"); badge.className = "keytip"; badge.setAttribute("aria-hidden", "true"); button.append(badge); }
+    badge.textContent = key; badge.hidden = false;
+  });
+  document.body.classList.add("keytips-visible");
+}
+
+function hideKeyTips() { document.body.classList.remove("keytips-visible"); }
+
+function setupRibbonPatterns() {
+  applyScreenTips(); prepareGroupDropdowns(); renderRibbonState(); updateRibbonDensity();
+  document.addEventListener("click", () => document.querySelectorAll(".formatting-toolbar .ribbon-group.group-open").forEach((group) => { group.classList.remove("group-open"); group.querySelector(".ribbon-group-menu-btn")?.setAttribute("aria-expanded", "false"); }));
+  window.addEventListener("resize", updateRibbonDensity);
+  document.addEventListener("keyup", (event) => { if (event.key === "Alt") hideKeyTips(); }, true);
+}
+
+function queryCommandStateSafe(command) { try { return Boolean(document.queryCommandState(command)); } catch { return false; } }
+function queryCommandValueSafe(command) { try { return document.queryCommandValue(command) || ""; } catch { return ""; } }
+
+function injectRibbonDialogs() {
+  if (document.getElementById("ribbon-dialog")) return;
+  const modal = document.createElement("div");
+  modal.id = "ribbon-dialog"; modal.className = "modal ribbon-dialog"; modal.style.display = "none"; modal.setAttribute("aria-hidden", "true"); modal.setAttribute("role", "dialog"); modal.setAttribute("aria-modal", "true");
+  modal.innerHTML = `<div class="modal-backdrop" data-close="ribbon-dialog"></div><div class="modal-content"><div class="modal-header"><h2 id="ribbon-dialog-title">Formatting</h2><button type="button" class="modal-close" data-close="ribbon-dialog" aria-label="Close"><i data-lucide="x"></i></button></div><div class="modal-body" id="ribbon-dialog-body"></div></div>`;
+  document.body.append(modal); modal.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", closeRibbonDialog));
+}
+
+function closeRibbonDialog() { const modal = document.getElementById("ribbon-dialog"); if (!modal) return; modal.style.display = "none"; modal.setAttribute("aria-hidden", "true"); }
+function openRibbonDialog(type = "font") { showRibbonDialog(type); }
+
+function showRibbonDialog(type = "font") {
+  injectRibbonDialogs();
+  const modal = document.getElementById("ribbon-dialog"); const body = document.getElementById("ribbon-dialog-body"); const title = document.getElementById("ribbon-dialog-title"); if (!modal || !body) return;
+  if (type === "paragraph") renderParagraphDialog(body); else if (type === "styles") renderStylesDialog(body); else renderFontDialog(body);
+  if (title) title.textContent = type === "paragraph" ? "Paragraph" : type === "styles" ? "Styles" : "Font";
+  modal.style.display = "flex"; modal.removeAttribute("aria-hidden"); refreshIcons(modal); body.querySelector("input,select,button")?.focus();
+}
+
+function renderFontDialog(body) {
+  const fontSource = document.getElementById("font-family");
+  const currentFont = queryCommandValueSafe("fontName").split(",")[0].replace(/['\"]/g, "").trim();
+  const currentSize = document.getElementById("text-size")?.value || document.getElementById("font-size")?.value || "12";
+  const currentColor = document.getElementById("toolbar-text-color")?.value || document.getElementById("text-color")?.value || "#111827";
+  body.innerHTML = `
+    <form id="font-dialog-form" class="expansion-section">
+      <label>Font family<select id="font-dialog-family">${fontSource?.innerHTML || '<option value="Inter">Inter</option>'}</select></label>
+      <label>Font size<input id="font-dialog-size" type="number" min="6" max="144" value="${escapeHtml(currentSize)}"></label>
+      <label>Text colour<input id="font-dialog-color" type="color" value="${escapeHtml(currentColor)}"></label>
+      <fieldset><legend>Font style</legend><label class="check"><input type="checkbox" id="font-dialog-bold" ${queryCommandStateSafe("bold") ? "checked" : ""}> Bold</label><label class="check"><input type="checkbox" id="font-dialog-italic" ${queryCommandStateSafe("italic") ? "checked" : ""}> Italic</label><label class="check"><input type="checkbox" id="font-dialog-underline" ${queryCommandStateSafe("underline") ? "checked" : ""}> Underline</label><label class="check"><input type="checkbox" id="font-dialog-strike" ${queryCommandStateSafe("strikeThrough") ? "checked" : ""}> Strikethrough</label></fieldset>
+      <div class="modal-actions"><button type="button" id="font-dialog-clear">Clear formatting</button><button type="submit">Apply</button></div>
+    </form>`;
+  const family = document.getElementById("font-dialog-family"); if (family && currentFont) { const match = [...family.options].find((option) => option.value.toLowerCase() === currentFont.toLowerCase()); if (match) family.value = match.value; }
+  document.getElementById("font-dialog-clear")?.addEventListener("click", () => { document.getElementById("clear-format-btn")?.click(); closeRibbonDialog(); });
+  document.getElementById("font-dialog-form")?.addEventListener("submit", (event) => { event.preventDefault(); applyFontDialog(); });
+}
+
+function setFormattingCommand(command, wanted) { if (queryCommandStateSafe(command) !== wanted) document.execCommand(command); }
+function applyFontDialog() {
+  const family = document.getElementById("font-dialog-family"); const toolbarFamily = document.getElementById("font-family"); if (family && toolbarFamily) { toolbarFamily.value = family.value; toolbarFamily.dispatchEvent(new Event("change", { bubbles: true })); }
+  const size = Number(document.getElementById("font-dialog-size")?.value) || 12; const inspectorSize = document.getElementById("text-size"); if (inspectorSize) { inspectorSize.value = String(size); inspectorSize.dispatchEvent(new Event("change", { bubbles: true })); }
+  const color = document.getElementById("font-dialog-color")?.value; const toolbarColor = document.getElementById("toolbar-text-color"); if (color && toolbarColor) { toolbarColor.value = color; toolbarColor.dispatchEvent(new Event("change", { bubbles: true })); }
+  setFormattingCommand("bold", document.getElementById("font-dialog-bold")?.checked || false); setFormattingCommand("italic", document.getElementById("font-dialog-italic")?.checked || false); setFormattingCommand("underline", document.getElementById("font-dialog-underline")?.checked || false); setFormattingCommand("strikeThrough", document.getElementById("font-dialog-strike")?.checked || false); changed(); closeRibbonDialog();
+}
+
+function renderParagraphDialog(body) {
+  const read = (id, fallback = "0") => document.getElementById(id)?.value || fallback;
+  body.innerHTML = `
+    <form id="paragraph-dialog-form" class="expansion-section">
+      <label>Alignment<select id="paragraph-dialog-align"><option value="justifyLeft">Left</option><option value="justifyCenter">Center</option><option value="justifyRight">Right</option><option value="justifyFull">Justified</option></select></label>
+      <div class="margin-grid"><label>Space before<input id="paragraph-dialog-space-before" type="number" min="0" value="${escapeHtml(read("space-before"))}"></label><label>Space after<input id="paragraph-dialog-space-after" type="number" min="0" value="${escapeHtml(read("space-after", "8"))}"></label><label>Left indent<input id="paragraph-dialog-left-indent" type="number" min="0" value="${escapeHtml(read("left-indent"))}"></label><label>Right indent<input id="paragraph-dialog-right-indent" type="number" min="0" value="${escapeHtml(read("right-indent"))}"></label><label>First-line indent<input id="paragraph-dialog-first-line-indent" type="number" value="${escapeHtml(read("first-line-indent"))}"></label><label>Line height<input id="paragraph-dialog-line-height" type="number" min="0.8" max="3" step="0.05" value="${escapeHtml(read("paragraph-line-height", "1.8"))}"></label></div>
+      <label class="check"><input type="checkbox" id="paragraph-dialog-hanging" ${document.getElementById("hanging-indent")?.checked ? "checked" : ""}> Hanging indent</label>
+      <div class="modal-actions"><button type="submit">Apply</button></div>
+    </form>`;
+  document.getElementById("paragraph-dialog-form")?.addEventListener("submit", (event) => { event.preventDefault(); applyParagraphDialog(); });
+}
+
+function copyDialogValue(from, to) { const source = document.getElementById(from); const target = document.getElementById(to); if (source && target) target.value = source.value; }
+function applyParagraphDialog() {
+  const align = document.getElementById("paragraph-dialog-align")?.value || "justifyLeft"; document.execCommand(align);
+  copyDialogValue("paragraph-dialog-space-before", "space-before"); copyDialogValue("paragraph-dialog-space-after", "space-after"); copyDialogValue("paragraph-dialog-left-indent", "left-indent"); copyDialogValue("paragraph-dialog-right-indent", "right-indent"); copyDialogValue("paragraph-dialog-first-line-indent", "first-line-indent"); copyDialogValue("paragraph-dialog-line-height", "paragraph-line-height");
+  const hanging = document.getElementById("hanging-indent"); if (hanging) hanging.checked = document.getElementById("paragraph-dialog-hanging")?.checked || false;
+  applyParagraphSpacing(); closeRibbonDialog();
+}
+
+function renderStylesDialog(body) { renderNamedStyles(); body.innerHTML = `<div class="expansion-section"><p>Apply, create, modify, reset, or remove named styles.</p><select id="dialog-named-style">${[...(document.getElementById("named-style-select")?.options || [])].map((option) => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.textContent)}</option>`).join("")}</select><button type="button" id="dialog-apply-style">Apply named style</button><button type="button" id="dialog-open-named-styles">Named Styles pane</button></div>`; document.getElementById("dialog-apply-style")?.addEventListener("click", () => { const value = document.getElementById("dialog-named-style")?.value; if (value) applyNamedStyle(value); closeRibbonDialog(); }); document.getElementById("dialog-open-named-styles")?.addEventListener("click", () => { selectRibbonTab("design"); closeRibbonDialog(); }); }
+
+function addRibbonDialogLaunchers() {
+  document.querySelectorAll(".formatting-toolbar .ribbon-group").forEach((group) => {
+    if (group.querySelector(".dialog-box-launcher")) return;
+    const label = group.querySelector(".ribbon-group-label")?.textContent || "";
+    let type = ""; if (label === "Font") type = "font"; if (label === "Paragraph") type = "paragraph"; if (label === "Styles") type = "styles";
+    if (!type) return;
+    const button = document.createElement("button"); button.type = "button"; button.className = "dialog-box-launcher"; button.title = `${label} settings`; button.setAttribute("aria-label", `${label} settings`); button.innerHTML = '<i data-lucide="chevron-down" aria-hidden="true"></i>'; button.addEventListener("click", (event) => { event.stopPropagation(); showRibbonDialog(type); }); group.append(button);
+  });
+}
+
+function openTaskPane(type = "styles") {
+  if (type === "navigation") { document.getElementById("view-navigation")?.click(); document.getElementById("document-navigation")?.removeAttribute("hidden"); return; }
+  document.querySelector(".properties-inspector")?.removeAttribute("hidden"); document.querySelector('.inspector-tab[data-tab="text"]')?.click(); selectRibbonTab("design"); document.getElementById("named-style-name")?.focus();
+}
+
+let canvasPreviewSnapshot = null;
+let themePreviewOriginal = null;
+
+function captureCanvasSnapshot() {
+  const target = editor(); if (!target) return null;
+  const sel = window.getSelection(); let range = null;
+  if (sel?.rangeCount && target.contains(sel.anchorNode)) range = sel.getRangeAt(0).cloneRange();
+  return { html: target.innerHTML, range };
+}
+
+function restoreCanvasSnapshot(snapshot) {
+  const target = editor(); if (!target || !snapshot) return;
+  target.innerHTML = snapshot.html;
+  const sel = window.getSelection(); if (!sel) return; sel.removeAllRanges();
+  const range = snapshot.range; if (!range) return;
+  const startConnected = range.startContainer === target || target.contains(range.startContainer); const endConnected = range.endContainer === target || target.contains(range.endContainer);
+  if (startConnected && endConnected) { try { sel.addRange(range.cloneRange()); } catch { /* range changed */ } }
+}
+
+function startCanvasPreview(mutate) {
+  const target = editor(); if (!target) return;
+  if (!canvasPreviewSnapshot) canvasPreviewSnapshot = captureCanvasSnapshot(); else restoreCanvasSnapshot(canvasPreviewSnapshot);
+  mutate();
+}
+
+function cancelCanvasPreview() { if (!canvasPreviewSnapshot) return; restoreCanvasSnapshot(canvasPreviewSnapshot); canvasPreviewSnapshot = null; }
+function commitCanvasPreview(mutate) { const snapshot = canvasPreviewSnapshot; if (snapshot) { restoreCanvasSnapshot(snapshot); canvasPreviewSnapshot = null; } mutate(); changed(); }
+
+function applyBlockStylePreview(value) {
+  const map = { normal:"p", h1:"h1", h2:"h2", h3:"h3", h4:"h4", h5:"h5", h6:"h6", quote:"blockquote", title:"p", subtitle:"p", body:"p", emphasis:"p", strong:"p", "intense-quote":"blockquote", "list-paragraph":"p", caption:"p" };
+  document.execCommand("formatBlock", false, map[value] || "p");
+  let block = currentBlock(); if (!block) return;
+  ["caption","title","subtitle","body","emphasis","strong","intense-quote","list-paragraph","named-style"].forEach((name) => block.classList.remove(name)); if (value !== "normal" && value !== map[value]) block.classList.add(value); if (value === "caption") block.classList.add("caption");
+}
+
+function renderStyleGallery() {
+  const style = document.getElementById("text-style"); if (!style) return;
+  let host = document.querySelector(".formatting-toolbar .style-gallery");
+  if (!host) { const group = [...document.querySelectorAll(".formatting-toolbar .ribbon-group")].find((item) => item.querySelector("#text-style")); if (!group) return; host = document.createElement("div"); host.className = "style-gallery"; const anchor = group.querySelector(".dialog-box-launcher"); if (anchor) anchor.before(host); else group.append(host); }
+  host.innerHTML = [...style.options].map((option) => `<button type="button" class="style-gallery-item" data-style-preview="${escapeHtml(option.value)}" title="${escapeHtml(option.textContent)}">${escapeHtml(option.textContent)}</button>`).join("");
+  host.querySelectorAll("[data-style-preview]").forEach((button) => {
+    const value = button.dataset.stylePreview || "normal";
+    button.addEventListener("mouseenter", () => startCanvasPreview(() => applyBlockStylePreview(value)));
+    button.addEventListener("mouseleave", cancelCanvasPreview);
+    button.addEventListener("focus", () => startCanvasPreview(() => applyBlockStylePreview(value))); button.addEventListener("blur", cancelCanvasPreview);
+    button.addEventListener("click", (event) => { event.preventDefault(); commitCanvasPreview(() => { style.value = value; style.dispatchEvent(new Event("change", { bubbles: true })); }); });
+  });
+}
+
+const LIVE_PREVIEW_COLORS = ["#111827", "#374151", "#6b7280", "#dc2626", "#ea580c", "#d97706", "#059669", "#0284c7", "#2563eb", "#7c3aed", "#db2777", "#ffffff", "#f3f4f6", "#fef3c7", "#dbeafe", "#dcfce7", "#fee2e2", "#fce7f3"];
+
+function renderColorGallery() {
+  let host = document.querySelector(".formatting-toolbar .color-gallery");
+  if (!host) { const group = [...document.querySelectorAll(".formatting-toolbar .ribbon-group")].find((item) => item.querySelector("#toolbar-text-color")); if (!group) return; host = document.createElement("div"); host.className = "color-gallery"; const anchor = group.querySelector(".dialog-box-launcher"); if (anchor) anchor.before(host); else group.append(host); }
+  host.innerHTML = LIVE_PREVIEW_COLORS.map((color) => `<button type="button" class="color-swatch" data-preview-color="${color}" style="--swatch:${color}" title="${color}" aria-label="Text colour ${color}"></button>`).join("") + LIVE_PREVIEW_COLORS.map((color) => `<button type="button" class="color-swatch highlight-swatch" data-preview-highlight="${color}" style="--swatch:${color}" title="Highlight ${color}" aria-label="Highlight colour ${color}"></button>`).join("");
+  host.querySelectorAll("[data-preview-color],[data-preview-highlight]").forEach((button) => {
+    const color = button.dataset.previewColor || button.dataset.previewHighlight || "#111827"; const command = button.hasAttribute("data-preview-highlight") ? "hiliteColor" : "foreColor";
+    button.addEventListener("mouseenter", () => startCanvasPreview(() => { document.execCommand("styleWithCSS", false, true); document.execCommand(command, false, color); }));
+    button.addEventListener("mouseleave", cancelCanvasPreview); button.addEventListener("focus", () => startCanvasPreview(() => document.execCommand(command, false, color))); button.addEventListener("blur", cancelCanvasPreview);
+    button.addEventListener("click", (event) => { event.preventDefault(); commitCanvasPreview(() => { document.execCommand("styleWithCSS", false, true); document.execCommand(command, false, color); }); });
+  });
+}
+
+function setupLivePreview() { renderStyleGallery(); renderColorGallery(); }
+
 function mountExpansion() {
   injectTabs();
   injectFormattingControls();
@@ -2469,6 +2755,11 @@ function mountExpansion() {
   enhanceRibbonButtons();
   enhanceRibbonGroups();
   scheduleRibbonIcons();
+  injectRibbonDialogs();
+  addRibbonDialogLaunchers();
+  injectProofreadSplitButton();
+  setupRibbonPatterns();
+  setupLivePreview();
 }
 
 function wireOriginalPageControls() {
@@ -2501,6 +2792,27 @@ function injectTabs() {
     `<button type="button" role="tab" data-ribbon-tab="image" class="contextual-image" hidden aria-selected="false"><i data-lucide="image" aria-hidden="true"></i><span>Picture Format</span></button>
      <button type="button" role="tab" data-ribbon-tab="table" class="contextual-table" hidden aria-selected="false"><i data-lucide="table" aria-hidden="true"></i><span>Table Design</span></button>
      <button type="button" id="ribbon-collapse" title="Collapse or expand ribbon"><i data-lucide="chevron-down" aria-hidden="true"></i></button><button type="button" id="ribbon-customize" title="Customize ribbon"><i data-lucide="settings" aria-hidden="true"></i></button>`;
+  const displayOptionsButton = document.createElement("button");
+  displayOptionsButton.type = "button";
+  displayOptionsButton.id = "ribbon-display-options";
+  displayOptionsButton.title = "Ribbon Display Options (Ctrl+F1)";
+  displayOptionsButton.setAttribute("aria-label", "Ribbon Display Options");
+  displayOptionsButton.innerHTML = '<i data-lucide="sliders-horizontal" aria-hidden="true"></i>';
+  tabs.insertBefore(displayOptionsButton, tabs.querySelector("#ribbon-collapse"));
+
+  const displayMenu = document.createElement("div");
+  displayMenu.id = "ribbon-display-menu";
+  displayMenu.className = "ribbon-display-menu";
+  displayMenu.hidden = true;
+  displayMenu.innerHTML = `
+    <h4>Ribbon Display Options</h4>
+    <label><input type="radio" name="ribbon-display-mode" value="always" checked> Always show Ribbon</label>
+    <label><input type="radio" name="ribbon-display-mode" value="tabs-only"> Show tabs only</label>
+    <label><input type="radio" name="ribbon-display-mode" value="full-screen"> Full-screen mode</label>
+    <hr><h4>Spacing</h4>
+    <label><input type="checkbox" id="ribbon-touch-mode"> Touch Mode</label>
+    <p class="inspector-hint">Increase spacing for finger taps. Ctrl+F1 toggles tabs-only.</p>`;
+  tabs.append(displayMenu);
   formatting.parentNode.insertBefore(tabs, formatting);
   ribbon = tabs;
   const panel = document.createElement("div");
@@ -2513,17 +2825,52 @@ function injectTabs() {
     selectRibbonTab(button.dataset.ribbonTab);
   });
   document.getElementById("ribbon-collapse")?.addEventListener("click", () => {
-    document.body.classList.toggle("ribbon-collapsed");
-    localStorage.setItem(
-      "scribbler.ribbon.collapsed",
-      document.body.classList.contains("ribbon-collapsed") ? "1" : "0",
-    );
+    let mode = "always";
+    try { mode = localStorage.getItem("scribbler.ribbon.displayMode") || "always"; } catch { /* ignore */ }
+    applyRibbonDisplayMode(mode === "always" ? "tabs-only" : "always");
   });
-  document
-    .getElementById("ribbon-customize")
-    ?.addEventListener("click", showRibbonCustomization);
-  if (localStorage.getItem("scribbler.ribbon.collapsed") === "1")
-    document.body.classList.add("ribbon-collapsed");
+  document.getElementById("ribbon-display-options")?.addEventListener("click", (event) => {
+    event.stopPropagation(); const menu = document.getElementById("ribbon-display-menu"); if (!menu) return; menu.hidden = !menu.hidden; syncRibbonDisplayOptions();
+  });
+  document.querySelectorAll('[name="ribbon-display-mode"]').forEach((input) => input.addEventListener("change", () => { if (input.checked) applyRibbonDisplayMode(input.value); }));
+  document.getElementById("ribbon-touch-mode")?.addEventListener("change", (event) => applyTouchMode(event.target.checked));
+  document.addEventListener("click", (event) => { if (!event.target.closest?.("#ribbon-display-options,#ribbon-display-menu")) document.getElementById("ribbon-display-menu")?.setAttribute("hidden", ""); });
+  document.getElementById("ribbon-customize")?.addEventListener("click", showRibbonCustomization);
+  let savedMode = "always";
+  try { savedMode = localStorage.getItem("scribbler.ribbon.displayMode") || (localStorage.getItem("scribbler.ribbon.collapsed") === "1" ? "tabs-only" : "always"); } catch { /* ignore */ }
+  let touchMode = false; try { touchMode = localStorage.getItem("scribbler.ribbon.touchMode") === "1"; } catch { /* ignore */ }
+  applyRibbonDisplayMode(savedMode); applyTouchMode(touchMode); syncRibbonDisplayOptions();
+}
+
+function syncRibbonDisplayOptions() {
+  let mode = "always";
+  try { mode = localStorage.getItem("scribbler.ribbon.displayMode") || (localStorage.getItem("scribbler.ribbon.collapsed") === "1" ? "tabs-only" : "always"); } catch { /* ignore */ }
+  document.querySelectorAll('[name="ribbon-display-mode"]').forEach((input) => { input.checked = input.value === mode; });
+  setChecked("ribbon-touch-mode", document.body.classList.contains("touch-mode"));
+  const collapse = document.getElementById("ribbon-collapse"); if (collapse) collapse.setAttribute("aria-expanded", String(mode === "always" || mode === "full-screen"));
+}
+
+function applyRibbonDisplayMode(mode = "always") {
+  const nextMode = ["always", "tabs-only", "full-screen"].includes(mode) ? mode : "always";
+  const fullScreen = nextMode === "full-screen";
+  document.body.classList.toggle("ribbon-collapsed", nextMode !== "always");
+  document.body.classList.toggle("ribbon-full-screen", fullScreen);
+  document.body.classList.toggle("zen", fullScreen);
+  try {
+    localStorage.setItem("scribbler.ribbon.displayMode", nextMode);
+    localStorage.setItem("scribbler.ribbon.collapsed", nextMode === "always" ? "0" : "1");
+    localStorage.setItem("scribbler.zen", fullScreen ? "1" : "0");
+  } catch { /* ignore */ }
+  const zenButton = document.getElementById("zen-btn"); if (zenButton) zenButton.setAttribute("aria-pressed", String(fullScreen));
+  syncRibbonDisplayOptions(); updateRibbonDensity(); renderRibbonState();
+  if (fullScreen) document.documentElement.requestFullscreen?.().catch?.(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
+}
+
+function applyTouchMode(enabled) {
+  document.body.classList.toggle("touch-mode", enabled); document.body.classList.toggle("ribbon-touch-mode", enabled);
+  try { localStorage.setItem("scribbler.ribbon.touchMode", enabled ? "1" : "0"); } catch { /* ignore */ }
+  updateRibbonDensity(); syncRibbonDisplayOptions();
 }
 
 function renderContextualTabs(event) {
@@ -2624,7 +2971,11 @@ function injectFormattingControls() {
   clipboardGroup.innerHTML = `
     <button type="button" class="toolbar-btn btn-with-icon" id="copy-btn" title="Copy selection" aria-label="Copy" aria-keyshortcuts="Control+C Meta+C"><i data-lucide="copy" aria-hidden="true"></i><span class="btn-label">Copy</span></button>
     <button type="button" class="toolbar-btn btn-with-icon" id="cut-btn" title="Cut selection" aria-label="Cut" aria-keyshortcuts="Control+X Meta+X"><i data-lucide="scissors" aria-hidden="true"></i><span class="btn-label">Cut</span></button>
-    <button type="button" class="toolbar-btn btn-with-icon" id="paste-btn" title="Paste from clipboard" aria-label="Paste" aria-keyshortcuts="Control+V Meta+V"><i data-lucide="clipboard-paste" aria-hidden="true"></i><span class="btn-label">Paste</span></button>
+    <div class="split-button">
+      <button type="button" class="toolbar-btn btn-with-icon" id="paste-btn" title="Paste from clipboard" aria-label="Paste" aria-keyshortcuts="Control+V Meta+V"><i data-lucide="clipboard-paste" aria-hidden="true"></i><span class="btn-label">Paste</span></button>
+      <button type="button" class="split-toggle" id="paste-split-toggle" title="Paste options" aria-label="Paste options" aria-expanded="false" aria-controls="paste-split-menu"><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+      <div class="split-menu" id="paste-split-menu" hidden><button type="button" data-paste-mode="keep-source">Keep Source Formatting</button><button type="button" data-paste-mode="merge-formatting">Merge Formatting</button><button type="button" data-paste-mode="match-destination">Match Destination</button><button type="button" data-paste-mode="text-only">Keep Text Only</button></div>
+    </div>
   `;
   formatting.append(group, clipboardGroup);
   [group, clipboardGroup].forEach((section) => section.querySelectorAll("button").forEach((button) => button.addEventListener("mousedown", (event) => event.preventDefault())));
@@ -2657,9 +3008,11 @@ function injectFormattingControls() {
     copySelection("cut");
     changed();
   });
-  document
-    .getElementById("paste-btn")
-    ?.addEventListener("click", () => pasteClipboardMode("text-only"));
+  document.getElementById("paste-btn")?.addEventListener("click", () => pasteClipboardMode("text-only"));
+  document.getElementById("paste-split-toggle")?.addEventListener("click", (event) => {
+    event.stopPropagation(); const menu = document.getElementById("paste-split-menu"); if (!menu) return; menu.hidden = !menu.hidden; event.currentTarget.setAttribute("aria-expanded", String(!menu.hidden));
+  });
+  document.querySelectorAll("[data-paste-mode]").forEach((button) => button.addEventListener("click", () => { pasteClipboardMode(button.dataset.pasteMode || "text-only"); document.getElementById("paste-split-menu")?.setAttribute("hidden", ""); document.getElementById("paste-split-toggle")?.setAttribute("aria-expanded", "false"); }));
   // Only paste automatically if a format-painter source is waiting.
   document.addEventListener(
     "mouseup",
@@ -3133,9 +3486,15 @@ function wireDesignPanel() {
     persistLayout();
     syncLayoutControls();
   });
-  document.getElementById("theme-list")?.addEventListener("click", (e) => {
+  const themeList = document.getElementById("theme-list");
+  themeList?.addEventListener("mouseover", (event) => { const button = event.target.closest("[data-theme-id]"); if (!button) return; if (themePreviewOriginal === null) themePreviewOriginal = currentLayout.theme; currentLayout.theme = button.dataset.themeId; applyLayout(); });
+  themeList?.addEventListener("mouseout", (event) => { if (!event.target.closest("[data-theme-id]") || event.relatedTarget?.closest?.("[data-theme-id]")) return; if (themePreviewOriginal !== null) { currentLayout.theme = themePreviewOriginal; themePreviewOriginal = null; applyLayout(); } });
+  themeList?.addEventListener("focusin", (event) => { const button = event.target.closest("[data-theme-id]"); if (!button) return; if (themePreviewOriginal === null) themePreviewOriginal = currentLayout.theme; currentLayout.theme = button.dataset.themeId; applyLayout(); });
+  themeList?.addEventListener("focusout", (event) => { if (!event.target.closest("[data-theme-id]")) return; if (themePreviewOriginal !== null) { currentLayout.theme = themePreviewOriginal; themePreviewOriginal = null; applyLayout(); } });
+  themeList?.addEventListener("click", (e) => {
     const button = e.target.closest("[data-theme-id]");
-    if (button) updateLayout("theme", button.dataset.themeId);
+    if (!button) return;
+    themePreviewOriginal = null; updateLayout("theme", button.dataset.themeId);
   });
   document.getElementById("reset-theme")?.addEventListener("click", () => {
     currentLayout.theme = "simple";
@@ -3710,6 +4069,16 @@ function previewMergeRecipient() {
     w.document.close();
   }
 }
+function injectProofreadSplitButton() {
+  const button = document.getElementById("proofread-status"); if (!button || button.closest(".split-button")) return;
+  const wrapper = document.createElement("span"); wrapper.className = "split-button proofread-split-button"; button.replaceWith(wrapper); wrapper.append(button);
+  const toggle = document.createElement("button"); toggle.type = "button"; toggle.className = "split-toggle"; toggle.id = "proofread-split-toggle"; toggle.title = "Proofreading options"; toggle.setAttribute("aria-label", "Proofreading options"); toggle.setAttribute("aria-expanded", "false"); toggle.setAttribute("aria-controls", "proofread-split-menu"); toggle.innerHTML = '<i data-lucide="chevron-down" aria-hidden="true"></i>'; wrapper.append(toggle);
+  const menu = document.createElement("span"); menu.className = "split-menu"; menu.id = "proofread-split-menu"; menu.hidden = true; menu.innerHTML = `<button type="button" id="proofread-spell-check">Spell check</button><button type="button" id="proofread-grammar-check">Grammar check</button><button type="button" id="proofread-full-check">Spelling &amp; Grammar</button><button type="button" id="proofread-clarity">Clarity</button>`; wrapper.append(menu);
+  toggle.addEventListener("click", (event) => { event.stopPropagation(); menu.hidden = !menu.hidden; toggle.setAttribute("aria-expanded", String(!menu.hidden)); });
+  document.getElementById("proofread-spell-check")?.addEventListener("click", () => document.getElementById("spell-toggle-btn")?.click());
+  document.getElementById("proofread-grammar-check")?.addEventListener("click", () => button.click()); document.getElementById("proofread-full-check")?.addEventListener("click", () => button.click()); document.getElementById("proofread-clarity")?.addEventListener("click", () => button.click());
+}
+
 function injectDrawPanel() {
   injectPanel(
     "draw",
@@ -3830,6 +4199,8 @@ function commandList() {
       keywords: "named headings",
       run: () => selectRibbonTab("design"),
     },
+    { label: "Styles Task Pane", keywords: "styles launcher pane", run: () => openTaskPane("styles") },
+    { label: "Navigation Task Pane", keywords: "navigation pane document headings", run: () => openTaskPane("navigation") },
     {
       label: "Named Styles",
       run: () => {
@@ -4258,8 +4629,12 @@ export function initEditorExpansion(options = {}) {
   document.addEventListener("click", handleTrackedFormattingClicks, true);
   document.addEventListener("mouseup", rememberSelectionForExpansion);
   document.addEventListener("click", renderContextualTabs);
+  document.addEventListener("click", renderRibbonState);
   document.addEventListener("keyup", renderContextualTabs);
+  document.addEventListener("keyup", renderRibbonState);
+  document.addEventListener("mouseup", renderRibbonState);
   document.addEventListener("selectionchange", renderContextualTabs);
+  document.addEventListener("selectionchange", renderRibbonState);
   window.addEventListener("beforeunload", () => persistLayout());
   // Extend find/replace controls without removing controller search.
   injectFindReplaceControls();
@@ -4468,6 +4843,13 @@ function replaceInRootWithOptions(root, query, replacement, options = {}) {
 function handleExpansionShortcuts(event) {
   const key = event.key?.toLowerCase();
   const modifier = event.ctrlKey || event.metaKey;
+  if (event.ctrlKey && !event.metaKey && key === "f1") {
+    event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+    let mode = "always"; try { mode = localStorage.getItem("scribbler.ribbon.displayMode") || "always"; } catch { /* ignore */ }
+    applyRibbonDisplayMode(mode === "always" ? "tabs-only" : "always"); return;
+  }
+  if (event.key === "Alt" && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); showKeyTips(); return; }
+  if (key === "escape") { hideKeyTips(); if (document.body.classList.contains("ribbon-full-screen")) { applyRibbonDisplayMode("always"); } }
   if (trackChanges && modifier && editor()?.contains(event.target)) {
     const trackedCommands = { b: "bold", i: "italic", u: "underline" };
     let command = trackedCommands[key];
@@ -4489,8 +4871,13 @@ function handleExpansionShortcuts(event) {
   if (event.altKey && key === "q") {
     event.preventDefault();
     event.stopPropagation();
-    openCommandPalette();
+    openCommandPalette(); hideKeyTips();
     return;
+  }
+  if (event.altKey && !event.ctrlKey && !event.metaKey && key?.length === 1 && document.body.classList.contains("keytips-visible")) {
+    const keytip = [...document.querySelectorAll(".keytip")].find((item) => item.textContent.toLowerCase() === key);
+    const target = keytip?.parentElement;
+    if (target) { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); target.click(); hideKeyTips(); return; }
   }
   if (key === "escape" && commandPalette?.style.display === "flex") {
     event.preventDefault();

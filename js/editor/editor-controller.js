@@ -11,6 +11,7 @@ import { initSelectionBubble } from '../core/selection-bubble.js';
 import { initFindReplace } from '../core/find-replace.js';
 import { htmlToDocxBlob } from '../../vendor/html-to-docx-lite.js';
 import { htmlToMarkdown, htmlToPlainText, buildFullHtml } from '../utils/export-format.js';
+import { initEditorExpansion, getLayout, loadDocument as loadExpansionDocument } from './editor-expansion.js';
 
 const params = new URLSearchParams(location.search);
 const projectId = params.get('projectId');
@@ -529,18 +530,33 @@ function applyTextStyle(value) {
   if (!selectionInEditor()) restoreSelection();
   const before = contentEl().innerHTML;
   historySuspended = true;
+  const generatedClasses = ['caption', 'caption-preview', 'title', 'subtitle', 'body', 'emphasis', 'strong', 'intense-quote', 'list-paragraph', 'named-style'];
+  const special = {
+    title: { tag: 'p', className: 'title' },
+    subtitle: { tag: 'p', className: 'subtitle' },
+    body: { tag: 'p', className: 'body' },
+    emphasis: { tag: 'p', className: 'emphasis' },
+    strong: { tag: 'p', className: 'strong' },
+    'intense-quote': { tag: 'blockquote', className: 'intense-quote' },
+    'list-paragraph': { tag: 'p', className: 'list-paragraph' }
+  };
   try {
     if (value === 'caption') {
       document.execCommand('formatBlock', false, 'p');
       const block = currentEditorBlock();
+      block?.classList.remove(...generatedClasses);
       block?.classList.add('caption');
-      block?.classList.remove('caption-preview');
+    } else if (special[value]) {
+      document.execCommand('formatBlock', false, special[value].tag);
+      const block = currentEditorBlock();
+      block?.classList.remove(...generatedClasses);
+      block?.classList.add(special[value].className);
     } else {
-      const map = { normal: 'p', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', quote: 'blockquote', caption: 'p' };
+      const map = { normal: 'p', h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h4', h5: 'h5', h6: 'h6', quote: 'blockquote', caption: 'p' };
       document.execCommand('formatBlock', false, map[value] || 'p');
-      currentEditorBlock()?.classList.remove('caption');
+      currentEditorBlock()?.classList.remove(...generatedClasses);
     }
-    if (value === 'normal') currentEditorBlock()?.classList.remove('caption');
+    if (value === 'normal') currentEditorBlock()?.classList.remove(...generatedClasses);
   } finally {
     historySuspended = false;
   }
@@ -972,6 +988,7 @@ async function selectDocument(docId) {
     contentEl().setAttribute('aria-busy', 'false');
     state.mediaManager?.refresh();
     resetHistory(contentEl().innerHTML);
+    loadExpansionDocument(doc);
     updateWordCount();
     setSaveStatus('Saved', 'status-saved');
     setSyncStatus('Synced');
@@ -1109,6 +1126,7 @@ async function save() {
       body: {
         id: state.activeDocId,
         content_json: { format: 'html', html, updated_at: new Date().toISOString() },
+        layout_json: typeof getLayout === 'function' ? getLayout() : {},
         expected_revision: state.activeRevision
       }
     });
@@ -1288,9 +1306,16 @@ function wireToolbar() {
       let blockValue = String(queryCommandValueSafe('formatBlock') || '').replace(/[<>]/g, '').toLowerCase();
       if (!blockValue && currentBlock) blockValue = currentBlock.tagName.toLowerCase();
       if (currentBlock?.classList.contains('caption')) blockValue = 'caption';
-      else if (blockValue === 'blockquote') blockValue = 'quote';
-      else if (['p', 'div', '', 'null'].includes(blockValue)) blockValue = 'normal';
-      else if (!['h1', 'h2', 'h3', 'h4'].includes(blockValue)) blockValue = 'normal';
+      else if (currentBlock?.classList.contains('title')) blockValue = 'title';
+      else if (currentBlock?.classList.contains('subtitle')) blockValue = 'subtitle';
+      else if (currentBlock?.classList.contains('body')) blockValue = 'body';
+      else if (currentBlock?.classList.contains('emphasis')) blockValue = 'emphasis';
+      else if (currentBlock?.classList.contains('strong')) blockValue = 'strong';
+      else if (currentBlock?.classList.contains('intense-quote')) blockValue = 'intense-quote';
+      else if (currentBlock?.classList.contains('list-paragraph')) blockValue = 'list-paragraph';
+      else if (blockValue === 'blockquote') blockValue = currentBlock?.classList.contains('intense-quote') ? 'intense-quote' : 'quote';
+      else if (['p', 'div', '', 'null'].includes(blockValue)) blockValue = currentBlock?.classList.contains('title') ? 'title' : currentBlock?.classList.contains('subtitle') ? 'subtitle' : 'normal';
+      else if (!['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(blockValue)) blockValue = 'normal';
       style.value = [...style.options].some((option) => option.value === blockValue) ? blockValue : 'normal';
     }
 
@@ -1620,26 +1645,31 @@ function updateSearchCount() {
 function runSearch(query) {
   clearHighlights();
   if (!query) return;
-  const lower = query.toLowerCase();
+  const escaped = String(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matchCase = document.getElementById('find-match-case')?.checked || false;
+  const wholeWord = document.getElementById('find-whole-word')?.checked || false;
+  const regex = new RegExp(wholeWord ? `\\b${escaped}\\b` : escaped, matchCase ? 'g' : 'gi');
   const walker = document.createTreeWalker(contentEl(), NodeFilter.SHOW_TEXT);
   const textNodes = [];
   while (walker.nextNode()) textNodes.push(walker.currentNode);
 
   textNodes.forEach((node) => {
+    if (node.parentElement?.closest('script,style,.document-print-header,.document-print-footer')) return;
     const original = node.nodeValue;
-    const lowerText = original.toLowerCase();
-    if (!lowerText.includes(lower)) return;
+    regex.lastIndex = 0;
+    let match = regex.exec(original);
+    if (!match) return;
     const frag = document.createDocumentFragment();
     let lastIndex = 0;
-    let i = lowerText.indexOf(lower);
-    while (i !== -1) {
-      frag.appendChild(document.createTextNode(original.slice(lastIndex, i)));
+    while (match) {
+      frag.appendChild(document.createTextNode(original.slice(lastIndex, match.index)));
       const mark = document.createElement('mark');
       mark.className = 'search-hit';
-      mark.textContent = original.slice(i, i + query.length);
+      mark.textContent = match[0];
       frag.appendChild(mark);
-      lastIndex = i + query.length;
-      i = lowerText.indexOf(lower, lastIndex);
+      lastIndex = match.index + match[0].length;
+      if (!match[0].length) regex.lastIndex += 1;
+      match = regex.exec(original);
     }
     frag.appendChild(document.createTextNode(original.slice(lastIndex)));
     node.parentNode.replaceChild(frag, node);
@@ -1671,7 +1701,7 @@ function wireSearch() {
   let timer;
   input.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = setTimeout(() => runSearch(input.value.trim()), 200);
+    timer = setTimeout(() => runSearch(input.value), 200);
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -2316,6 +2346,16 @@ async function init() {
   wireSearch();
   try { initFindReplace(document.getElementById('search-bar'), document.getElementById('search-input'), document.getElementById('search-prev'), document.getElementById('search-next'), document.getElementById('search-close')); } catch(e) {}
   wireEditingBehaviour();
+  initEditorExpansion({
+    projectId,
+    apiFn: api,
+    toast,
+    currentUser,
+    getActiveDocumentId: () => state.activeDocId,
+    getProject: () => state.project,
+    markUnsaved,
+    save
+  });
   wireLiveProofread();
   wireEditorNav();
   initWhiteboards({ insertImage: insertWhiteboardImage });

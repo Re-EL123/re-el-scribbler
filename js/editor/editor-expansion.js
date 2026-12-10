@@ -1,0 +1,4248 @@
+// Expanded document features: find/replace, layout, styles, review, references,
+// insertions, tracked changes, command discovery and formatting interoperability.
+
+const DEFAULT_LAYOUT = {
+  pageSize: "us-letter",
+  customWidth: 8.5,
+  customHeight: 11,
+  orientation: "portrait",
+  margins: { top: 1, right: 1, bottom: 1, left: 1 },
+  pageColor: "#ffffff",
+  pageBorder: false,
+  pageBorderColor: "#111827",
+  pageBorderWidth: 1,
+  theme: "simple",
+  watermarkText: "",
+  watermarkImage: "",
+  watermarkOpacity: 0.15,
+  watermarkAngle: -45,
+  header: "",
+  footer: "",
+  pageNumber: "none",
+  pageNumberStart: 1,
+  pageNumberFormat: "decimal",
+  namedStyles: [],
+  customThemes: [],
+};
+
+const PAGE_SIZES = {
+  "us-letter": { name: "US Letter", width: 8.5, height: 11 },
+  "us-trade": { name: "US Trade (6 × 9)", width: 6, height: 9 },
+  a4: { name: "A4", width: 8.2677, height: 11.6929 },
+  a5: { name: "A5", width: 5.8268, height: 8.2677 },
+  custom: { name: "Custom", width: 8.5, height: 11 },
+};
+
+const THEMES = [
+  {
+    id: "simple",
+    name: "Simple",
+    pageColor: "#ffffff",
+    textColor: "#111827",
+    accent: "#2563eb",
+    font: "Inter",
+    headingFont: "Inter",
+  },
+  {
+    id: "elegant",
+    name: "Elegant",
+    pageColor: "#fffdf8",
+    textColor: "#1f2937",
+    accent: "#7c2d12",
+    font: "Garamond",
+    headingFont: "Garamond",
+  },
+  {
+    id: "modern",
+    name: "Modern",
+    pageColor: "#ffffff",
+    textColor: "#111827",
+    accent: "#0f766e",
+    font: "Work Sans",
+    headingFont: "Work Sans",
+  },
+  {
+    id: "classic",
+    name: "Classic",
+    pageColor: "#fffdf5",
+    textColor: "#1f2937",
+    accent: "#374151",
+    font: "Times New Roman",
+    headingFont: "Times New Roman",
+  },
+  {
+    id: "book",
+    name: "Book",
+    pageColor: "#fffdf5",
+    textColor: "#1f2937",
+    accent: "#4b5563",
+    font: "Palatino Linotype",
+    headingFont: "Palatino Linotype",
+  },
+  {
+    id: "academic",
+    name: "Academic",
+    pageColor: "#ffffff",
+    textColor: "#111827",
+    accent: "#1e3a8a",
+    font: "Times New Roman",
+    headingFont: "Times New Roman",
+  },
+  {
+    id: "monochrome",
+    name: "Monochrome",
+    pageColor: "#ffffff",
+    textColor: "#111827",
+    accent: "#111827",
+    font: "Arial",
+    headingFont: "Arial",
+  },
+];
+
+const SYMBOLS = [
+  "©",
+  "®",
+  "™",
+  "§",
+  "¶",
+  "†",
+  "‡",
+  "•",
+  "·",
+  "…",
+  "–",
+  "—",
+  "‘",
+  "’",
+  "“",
+  "”",
+  "′",
+  "″",
+  "°",
+  "±",
+  "×",
+  "÷",
+  "≤",
+  "≥",
+  "≠",
+  "≈",
+  "∞",
+  "√",
+  "∑",
+  "∏",
+  "∫",
+  "∂",
+  "π",
+  "α",
+  "β",
+  "γ",
+  "δ",
+  "θ",
+  "λ",
+  "μ",
+  "σ",
+  "φ",
+  "ω",
+  "Δ",
+  "Ω",
+  "Ψ",
+  "Φ",
+  "Θ",
+  "←",
+  "→",
+  "↑",
+  "↓",
+  "↔",
+  "⇒",
+  "⇐",
+  "⇔",
+  "↗",
+  "↘",
+  "♥",
+  "★",
+  "✓",
+  "✕",
+  "☐",
+  "☑",
+  "é",
+  "è",
+  "ê",
+  "ë",
+  "á",
+  "à",
+  "â",
+  "ä",
+  "í",
+  "ó",
+  "ú",
+  "ü",
+  "ñ",
+  "ç",
+  "ø",
+  "ß",
+];
+
+const SHAPES = [
+  "rect",
+  "rounded-rect",
+  "circle",
+  "ellipse",
+  "triangle",
+  "diamond",
+  "hexagon",
+  "star",
+  "arrow",
+  "left-arrow",
+  "up-arrow",
+  "down-arrow",
+  "line",
+  "callout",
+  "cross",
+];
+
+const CITATION_STYLES = ["apa", "mla", "chicago", "harvard", "ieee"];
+const REVIEW_TYPES = ["insertion", "deletion", "formatting"];
+const RIBBON_TABS = [
+  ["file", "File"],
+  ["home", "Home"],
+  ["insert", "Insert"],
+  ["draw", "Draw"],
+  ["design", "Design"],
+  ["layout", "Layout"],
+  ["references", "References"],
+  ["mailings", "Mailings"],
+  ["review", "Review"],
+  ["view", "View"],
+  ["help", "Help"],
+];
+
+let ctx = {};
+let currentLayout = structuredCloneSafe(DEFAULT_LAYOUT);
+let references = [];
+let comments = [];
+let revisions = [];
+let commandPalette = null;
+let ribbon = null;
+let formatSource = null;
+let formatPainterOnce = false;
+let trackChanges = false;
+let activeDocumentId = null;
+
+function structuredCloneSafe(value) {
+  try {
+    return structuredClone(value);
+  } catch {
+    return JSON.parse(JSON.stringify(value));
+  }
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[c],
+  );
+}
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function uniqueId(prefix = "id") {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+function countWords(html) {
+  return (
+    String(html || "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .trim()
+      .match(/\S+/g) || []
+  ).length;
+}
+function editor() {
+  return document.getElementById("page-content");
+}
+function projectId() {
+  return ctx.projectId;
+}
+function toast(message, type = "info") {
+  ctx.toast?.(message, type);
+}
+function activeDocId() {
+  return activeDocumentId || ctx.getActiveDocumentId?.() || null;
+}
+function currentProject() {
+  return ctx.getProject?.() || {};
+}
+function currentUserName() {
+  return (
+    ctx.currentUser?.()?.display_name || ctx.currentUser?.()?.email || "You"
+  );
+}
+
+function insertAtCursor(html) {
+  const target = editor();
+  if (!target) return;
+  target.focus();
+  const sel = window.getSelection();
+  let range;
+  if (!sel || !sel.rangeCount || !target.contains(sel.anchorNode)) {
+    range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  } else range = sel.getRangeAt(0);
+
+  const containsBlock = /<(div|p|table|figure|section|nav|h[1-6]|blockquote|pre|ul|ol|aside|hr|figcaption)\b/i.test(html);
+  if (containsBlock) {
+    // Chromium's insertHTML downgrades block elements inserted inside a
+    // paragraph. Split/place block content at a real top-level boundary.
+    if (!range.collapsed) range.deleteContents();
+    let node = range.startContainer;
+    if (node.nodeType === 3) node = node.parentElement;
+    let block = node?.closest?.("p,h1,h2,h3,h4,h5,h6,blockquote,pre,li,div,figcaption,section,article") || null;
+    const fragment = document.createRange().createContextualFragment(html);
+    const insertedNodes = [...fragment.childNodes];
+    if (block && !block.classList.contains("page-content")) {
+      let topLevel = block;
+      while (topLevel.parentNode && topLevel.parentNode !== target) topLevel = topLevel.parentNode;
+      const emptyBlock = !block.textContent.trim() && !block.querySelector("img,table,svg,canvas,iframe,video,audio") && /^(<br>|&nbsp;|\s*)?$/i.test(block.innerHTML.trim());
+      if (emptyBlock) block.replaceWith(fragment);
+      else target.insertBefore(fragment, topLevel.nextSibling);
+    } else target.append(fragment);
+    const last = insertedNodes.at(-1);
+    if (sel && last?.isConnected) {
+      const after = document.createRange();
+      after.setStartAfter(last);
+      after.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(after);
+    }
+  } else {
+    if (!range.collapsed) range.deleteContents();
+    const fragment = document.createRange().createContextualFragment(html);
+    const insertedNodes = [...fragment.childNodes];
+    range.insertNode(fragment);
+    const last = insertedNodes.at(-1);
+    if (sel && last?.isConnected) {
+      const after = document.createRange();
+      after.setStartAfter(last);
+      after.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(after);
+    }
+  }
+  changed();
+}
+
+function changed() {
+  const target = editor();
+  if (!target) return;
+  refreshDerivedContent({ mutate: true });
+  target.dispatchEvent(new Event("input", { bubbles: true }));
+  document.dispatchEvent(new Event("selectionchange"));
+}
+
+function persistLayout() {
+  ctx.markUnsaved?.();
+}
+
+function safeUrl(value) {
+  return String(value || "").replace(/"/g, "&quot;");
+}
+
+function currentBlock() {
+  const sel = window.getSelection();
+  let node = sel?.anchorNode;
+  if (node?.nodeType === 3) node = node.parentElement;
+  if (!node || !editor()?.contains(node))
+    return editor()?.querySelector("p") || null;
+  return (
+    node.closest?.("p,h1,h2,h3,h4,h5,h6,blockquote,pre,li,div,figcaption") ||
+    node
+  );
+}
+
+function selectedImage() {
+  return (
+    document.querySelector(
+      "#page-content img.selected, #page-content .selected img",
+    ) || currentBlock()?.querySelector("img")
+  );
+}
+function selectedTable() {
+  return (
+    currentBlock()?.closest?.("table") ||
+    document.querySelector("#page-content table.selected") ||
+    null
+  );
+}
+
+function insertedContentNode() {
+  const sel = window.getSelection();
+  let node = sel?.anchorNode;
+  if (node?.nodeType === 3) node = node.parentElement;
+  return (
+    node?.closest?.(
+      "img,table,.media-wrapper,.document-shape,.document-chart,.equation,.document-figure",
+    ) || null
+  );
+}
+
+function getLayout() {
+  return currentLayout;
+}
+
+function normalizeLayout(value = {}) {
+  return {
+    ...structuredCloneSafe(DEFAULT_LAYOUT),
+    ...(value || {}),
+    margins: { ...DEFAULT_LAYOUT.margins, ...((value || {}).margins || {}) },
+    namedStyles: Array.isArray(value?.namedStyles) ? value.namedStyles : [],
+    customThemes: Array.isArray(value?.customThemes) ? value.customThemes : [],
+  };
+}
+
+function pageDimensions() {
+  const size = PAGE_SIZES[currentLayout.pageSize] || PAGE_SIZES["us-letter"];
+  let width =
+    currentLayout.pageSize === "custom"
+      ? Number(currentLayout.customWidth) || size.width
+      : size.width;
+  let height =
+    currentLayout.pageSize === "custom"
+      ? Number(currentLayout.customHeight) || size.height
+      : size.height;
+  if (currentLayout.orientation === "landscape")
+    [width, height] = [height, width];
+  return { width, height };
+}
+
+function applyLayout() {
+  currentLayout = normalizeLayout(currentLayout);
+  const page = document.querySelector(".page-canvas");
+  if (!page) return;
+  const { width, height } = pageDimensions();
+  const margins = currentLayout.margins;
+  page.style.width = `${width}in`;
+  page.style.minHeight = `${height}in`;
+  page.style.padding = `${margins.top || 0}in ${margins.right || 0}in ${margins.bottom || 0}in ${margins.left || 0}in`;
+  page.style.background = currentLayout.pageColor || "#ffffff";
+  page.style.border = currentLayout.pageBorder
+    ? `${Number(currentLayout.pageBorderWidth) || 1}px solid ${currentLayout.pageBorderColor || "#111827"}`
+    : "";
+  page.classList.remove(
+    ...[...THEMES, ...(currentLayout.customThemes || [])].map(
+      (theme) => `document-theme-${theme.id}`,
+    ),
+  );
+  page.classList.add(`document-theme-${currentLayout.theme || "simple"}`);
+
+  const theme =
+    [...THEMES, ...(currentLayout.customThemes || [])].find(
+      (item) => item.id === currentLayout.theme,
+    ) || THEMES[0];
+  page.style.setProperty("--document-accent", theme.accent || "#2563eb");
+  page.style.setProperty("--document-text-color", theme.textColor || "#111827");
+  page.style.setProperty(
+    "--document-font",
+    theme.font ? `'${theme.font}', serif` : "Inter, sans-serif",
+  );
+  page.style.setProperty(
+    "--document-heading-font",
+    theme.headingFont ? `'${theme.headingFont}', serif` : "Inter, sans-serif",
+  );
+  page.style.color = theme.textColor || "#111827";
+  page.style.fontFamily = theme.font
+    ? `'${theme.font}', serif`
+    : "Inter, sans-serif";
+
+  let watermark = page.querySelector(":scope > .document-watermark");
+  if (!watermark) {
+    watermark = document.createElement("div");
+    watermark.className = "document-watermark";
+    watermark.setAttribute("aria-hidden", "true");
+    page.prepend(watermark);
+  }
+  watermark.textContent = currentLayout.watermarkText || "";
+  watermark.style.backgroundImage = currentLayout.watermarkImage
+    ? `url("${safeUrl(currentLayout.watermarkImage)}")`
+    : "";
+  watermark.style.opacity = String(currentLayout.watermarkOpacity ?? 0.15);
+  watermark.style.transform = `translate(-50%, -50%) rotate(${Number(currentLayout.watermarkAngle) || 0}deg)`;
+  watermark.hidden =
+    !currentLayout.watermarkText && !currentLayout.watermarkImage;
+
+  let printHeader = page.querySelector(":scope > .document-print-header");
+  if (!printHeader) {
+    printHeader = document.createElement("div");
+    printHeader.className = "document-print-header";
+    printHeader.setAttribute("aria-hidden", "true");
+    page.prepend(printHeader);
+  }
+  let printFooter = page.querySelector(":scope > .document-print-footer");
+  if (!printFooter) {
+    printFooter = document.createElement("div");
+    printFooter.className = "document-print-footer";
+    printFooter.setAttribute("aria-hidden", "true");
+    page.append(printFooter);
+  }
+  const replacements = {
+    "{title}": currentProject().title || "",
+    "{author}": currentProject().author_name || "",
+    "{date}": new Date().toLocaleDateString(),
+    "{page}": "1",
+    "{pages}": "1",
+  };
+  const replaceTokens = (value) =>
+    Object.entries(replacements).reduce(
+      (text, [key, replacement]) => text.split(key).join(replacement),
+      value || "",
+    );
+  printHeader.textContent = replaceTokens(currentLayout.header);
+  printFooter.textContent = replaceTokens(currentLayout.footer);
+  printHeader.hidden = !currentLayout.header;
+  printFooter.hidden =
+    !currentLayout.footer && currentLayout.pageNumber === "none";
+
+  let pageNumber = printFooter.querySelector(".print-page-number");
+  if (!pageNumber) {
+    pageNumber = document.createElement("span");
+    pageNumber.className = "print-page-number";
+    printFooter.append(pageNumber);
+  }
+  pageNumber.textContent =
+    currentLayout.pageNumber === "none"
+      ? ""
+      : String(currentLayout.pageNumberStart || 1);
+  pageNumber.dataset.pageNumberFormat =
+    currentLayout.pageNumberFormat || "decimal";
+  pageNumber.dataset.pageNumberStart = String(
+    currentLayout.pageNumberStart || 1,
+  );
+
+  let style = document.getElementById("document-page-style");
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "document-page-style";
+    document.head.append(style);
+  }
+  const margin = `${margins.top || 0}in ${margins.right || 0}in ${margins.bottom || 0}in ${margins.left || 0}in`;
+  const numberFormat = currentLayout.pageNumberFormat || "decimal";
+  const pageCounter = `counter(page${numberFormat === "decimal" ? "" : `, ${numberFormat}`})`;
+  const pagesCounter = `counter(pages${numberFormat === "decimal" ? "" : `, ${numberFormat}`})`;
+  const numberContent =
+    currentLayout.pageNumber === "page-of-pages"
+      ? `${pageCounter} " / " ${pagesCounter}`
+      : pageCounter;
+  const pageNumberCss =
+    currentLayout.pageNumber === "none"
+      ? ""
+      : `@page { @bottom-${currentLayout.pageNumber.includes("right") ? "right" : currentLayout.pageNumber.includes("left") ? "left" : "center"} { content: ${numberContent}; } }`;
+  style.textContent = `
+    @page { size: ${width}in ${height}in; margin: ${margin}; }
+    ${pageNumberCss}
+    @media print {
+      body { counter-reset: page ${Math.max(1, Number(currentLayout.pageNumberStart) || 1)}; }
+      html, body { background: ${currentLayout.pageColor || "#ffffff"} !important; }
+      .page-canvas { width: auto !important; min-height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+      .page-content { color: ${theme.textColor || "#111827"}; }
+      .document-print-header { display: ${currentLayout.header ? "block" : "none"}; }
+      .document-print-footer { display: ${currentLayout.footer || currentLayout.pageNumber !== "none" ? "block" : "none"}; }
+      .document-watermark { display: ${currentLayout.watermarkText || currentLayout.watermarkImage ? "block" : "none"}; }
+    }
+  `;
+}
+
+function updateLayout(key, value) {
+  currentLayout[key] = value;
+  applyLayout();
+  persistLayout();
+}
+
+function setField(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.value = value ?? "";
+}
+function setChecked(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.checked = Boolean(value);
+}
+
+function syncLayoutControls() {
+  setField("page-size", currentLayout.pageSize);
+  setField("page-custom-width", currentLayout.customWidth);
+  setField("page-custom-height", currentLayout.customHeight);
+  setField("page-orientation", currentLayout.orientation);
+  setField("margin-top", currentLayout.margins.top);
+  setField("margin-right", currentLayout.margins.right);
+  setField("margin-bottom", currentLayout.margins.bottom);
+  setField("margin-left", currentLayout.margins.left);
+  setField("page-color", currentLayout.pageColor || "#ffffff");
+  setChecked("page-border", currentLayout.pageBorder);
+  setField("page-border-color", currentLayout.pageBorderColor || "#111827");
+  setField("page-border-width", currentLayout.pageBorderWidth || 1);
+  setField("document-theme", currentLayout.theme);
+  setField("watermark-text", currentLayout.watermarkText);
+  setField("watermark-image", currentLayout.watermarkImage);
+  setField("watermark-opacity", currentLayout.watermarkOpacity);
+  setField("watermark-angle", currentLayout.watermarkAngle);
+  setField("header-text", currentLayout.header);
+  setField("footer-text", currentLayout.footer);
+  setField("page-number", currentLayout.pageNumber);
+  setField("page-number-start", currentLayout.pageNumberStart);
+  setField("page-number-format", currentLayout.pageNumberFormat);
+  renderNamedStyles();
+  renderThemes();
+  // Mirror the original Page inspector as well as the full Layout ribbon.
+  setField("inspector-page-size", currentLayout.pageSize);
+  for (const side of ["top", "right", "bottom", "left"]) {
+    setField(`inspector-margin-${side}`, Math.round((Number(currentLayout.margins[side]) || 0) * 72));
+  }
+  setChecked("inspector-orientation-portrait", currentLayout.orientation !== "landscape");
+  setChecked("inspector-orientation-landscape", currentLayout.orientation === "landscape");
+}
+
+function addMargin(name, value) {
+  currentLayout.margins[name] = Math.max(0, Number(value) || 0);
+  applyLayout();
+  persistLayout();
+}
+
+function insertBreak(type = "page") {
+  if (type === "page")
+    insertAtCursor(
+      '<div class="page-break" data-page-break><br></div><p><br></p>',
+    );
+  else if (type === "continuous")
+    insertAtCursor(
+      '<div class="section-break section-continuous" data-section-break data-break="continuous"><br></div>',
+    );
+  else if (type === "odd-page")
+    insertAtCursor(
+      '<div class="section-break section-odd-page" data-section-break data-break="odd-page"><br></div>',
+    );
+  else if (type === "even-page")
+    insertAtCursor(
+      '<div class="section-break section-even-page" data-section-break data-break="even-page"><br></div>',
+    );
+  else
+    insertAtCursor(
+      '<div class="section-break section-next-page" data-section-break data-break="next-page"><br></div><p><br></p>',
+    );
+}
+
+function insertSection() {
+  const id = uniqueId("section");
+  insertAtCursor(
+    `<section class="document-section" data-document-section id="${id}"><p><br></p></section>`,
+  );
+}
+
+function sanitizeCapture(style, keys) {
+  return Object.fromEntries(
+    keys.filter((key) => style[key]).map((key) => [key, style[key]]),
+  );
+}
+
+function captureFormatting() {
+  const block = currentBlock();
+  const inlineTarget = document.activeElement; // selection is checked independently
+  const sel = window.getSelection();
+  let node = sel?.anchorNode;
+  if (node?.nodeType === 3) node = node.parentElement;
+  const source = node?.closest?.("span,strong,b,em,i,u,s,code,a,font") || block;
+  const computed = source ? getComputedStyle(source) : null;
+  const keys = [
+    "color",
+    "backgroundColor",
+    "fontFamily",
+    "fontSize",
+    "fontWeight",
+    "fontStyle",
+    "textDecoration",
+    "letterSpacing",
+    "textTransform",
+  ];
+  formatSource = {
+    tag: block?.tagName?.toLowerCase() || "p",
+    inline: source ? sanitizeCapture(source.style || {}, keys) : {},
+    computed: computed ? sanitizeCapture(computed, keys) : {},
+    blockStyle: block
+      ? sanitizeCapture(block.style || {}, [
+          "textAlign",
+          "lineHeight",
+          "marginTop",
+          "marginBottom",
+          "marginLeft",
+          "marginRight",
+          "textIndent",
+          "paddingLeft",
+        ])
+      : {},
+    className: source?.className || "",
+  };
+  void inlineTarget;
+  toast("Formatting captured. Select a destination.", "success");
+}
+
+function applyCapturedFormatting() {
+  const sel = window.getSelection();
+  if (!formatSource || !sel?.rangeCount || sel.isCollapsed) {
+    toast("Select a destination first.", "warning");
+    return;
+  }
+  const range = sel.getRangeAt(0);
+  const wrapper = document.createElement("span");
+  Object.assign(wrapper.style, formatSource.inline);
+  if (!Object.keys(formatSource.inline).length)
+    Object.assign(wrapper.style, formatSource.computed);
+  const contents = range.extractContents();
+  wrapper.append(contents);
+  range.insertNode(wrapper);
+  const block = currentBlock();
+  if (block) Object.assign(block.style, formatSource.blockStyle || {});
+  changed();
+  if (!formatPainterOnce) formatSource = null;
+}
+
+function pasteClipboard(mode = "text-only") {
+  return pasteClipboardMode(mode);
+}
+async function pasteClipboardMode(mode = "text-only") {
+  try {
+    let html = "";
+    let text = "";
+    if (navigator.clipboard?.read && mode !== "text-only") {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        if (item.types.includes("text/html"))
+          html = await (await item.getType("text/html")).text();
+        if (item.types.includes("text/plain"))
+          text = await (await item.getType("text/plain")).text();
+      }
+    } else if (navigator.clipboard?.readText)
+      text = await navigator.clipboard.readText();
+    if (mode === "text-only")
+      insertAtCursor(escapeHtml(text).replace(/\n/g, "<br>"));
+    else if (mode === "merge-formatting")
+      insertAtCursor(
+        stripMergeFormatting(html || escapeHtml(text).replace(/\n/g, "<br>")),
+      );
+    else if (mode === "match-destination")
+      insertAtCursor(
+        stripMergeFormatting(
+          html || escapeHtml(text).replace(/\n/g, "<br>"),
+          true,
+        ),
+      );
+    else insertAtCursor(html || escapeHtml(text).replace(/\n/g, "<br>"));
+  } catch (err) {
+    toast(
+      err.message || "Clipboard access was blocked by your browser.",
+      "error",
+    );
+  }
+}
+
+function stripMergeFormatting(html, matchDestination = false) {
+  const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+  doc
+    .querySelectorAll("script,style,iframe,object,embed,link,meta")
+    .forEach((node) => node.remove());
+  doc.querySelectorAll("*").forEach((node) => {
+    [...node.attributes].forEach((attr) => {
+      if (
+        attr.name.startsWith("on") ||
+        attr.name === "class" ||
+        attr.name === "id"
+      )
+        node.removeAttribute(attr.name);
+      if (attr.name === "style" && matchDestination)
+        node.removeAttribute(attr.name);
+      if (attr.name === "href" && /^\s*javascript:/i.test(attr.value))
+        node.removeAttribute(attr.name);
+    });
+  });
+  if (matchDestination)
+    doc.querySelectorAll("[style],font").forEach((node) => {
+      node.removeAttribute?.("style");
+    });
+  return doc.body.innerHTML;
+}
+
+function copySelection(action = "copy") {
+  document.execCommand(action);
+}
+function insertSymbol(symbol) {
+  insertAtCursor(escapeHtml(symbol));
+}
+
+function renderLatex(latex) {
+  let value = escapeHtml(latex || "");
+  const greek = {
+    alpha: "α",
+    beta: "β",
+    gamma: "γ",
+    delta: "δ",
+    theta: "θ",
+    lambda: "λ",
+    mu: "μ",
+    pi: "π",
+    sigma: "σ",
+    phi: "φ",
+    omega: "ω",
+    Delta: "Δ",
+    Omega: "Ω",
+    Psi: "Ψ",
+    Phi: "Φ",
+    Theta: "Θ",
+    sum: "∑",
+    int: "∫",
+    infty: "∞",
+  };
+  Object.entries(greek).forEach(([name, symbol]) => {
+    value = value.replace(new RegExp(`\\\\${name}\\b`, "g"), symbol);
+  });
+  value = value.replace(
+    /\\frac\{([^{}]+)\}\{([^{}]+)\}/g,
+    '<span class="equation-frac"><span>$1</span><span>$2</span></span>',
+  );
+  value = value.replace(
+    /\\sqrt\{([^{}]+)\}/g,
+    '<span class="equation-sqrt">√<span>$1</span></span>',
+  );
+  value = value.replace(
+    /\\sqrt\[([^\]]+)\]\{([^{}]+)\}/g,
+    '<span class="equation-sqrt"><sup>$1</sup><span>$2</span></span>',
+  );
+  value = value
+    .replace(/\^\{([^{}]+)\}/g, "<sup>$1</sup>")
+    .replace(/\^([a-zA-Z0-9])/g, "<sup>$1</sup>");
+  value = value
+    .replace(/_\{([^{}]+)\}/g, "<sub>$1</sub>")
+    .replace(/_([a-zA-Z0-9])/g, "<sub>$1</sub>");
+  value = value.replace(/\\(times|cdot)\b/g, (_, op) =>
+    op === "times" ? "×" : "·",
+  );
+  value = value
+    .replace(/\\(le|leq)\b/g, "≤")
+    .replace(/\\(ge|geq)\b/g, "≥")
+    .replace(/\\ne\b/g, "≠");
+  return value;
+}
+
+function insertEquation(latex, display = true, numbered = false) {
+  const id = uniqueId("equation");
+  const rendered = renderLatex(latex);
+  const caption = numbered
+    ? `<span class="equation-caption generated-caption" data-caption-type="equation" data-caption-title="${escapeHtml(latex)}"><span class="caption-label">Equation</span></span>`
+    : "";
+  if (display)
+    insertAtCursor(
+      `<div class="equation equation-display" data-equation data-latex="${escapeHtml(latex)}" id="${id}" role="math" aria-label="${escapeHtml(latex)}">${rendered}</div>${caption}`,
+    );
+  else
+    insertAtCursor(
+      `<span class="equation equation-inline" data-equation data-latex="${escapeHtml(latex)}" role="math" aria-label="${escapeHtml(latex)}">${rendered}</span>`,
+    );
+}
+
+function shapeSvg(shape, fill = "#38bdf8", stroke = "#0f172a") {
+  const f = escapeHtml(fill);
+  const s = escapeHtml(stroke);
+  const shapes = {
+    rect: `<rect x="5" y="15" width="110" height="90" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    "rounded-rect": `<rect x="5" y="15" width="110" height="90" rx="18" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    circle: `<circle cx="60" cy="60" r="50" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    ellipse: `<ellipse cx="60" cy="60" rx="52" ry="42" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    triangle: `<polygon points="60,8 112,108 8,108" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    diamond: `<polygon points="60,5 115,60 60,115 5,60" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    hexagon: `<polygon points="32,10 88,10 112,60 88,110 32,110 8,60" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    star: `<polygon points="60,5 74,43 115,43 82,68 94,108 60,84 26,108 38,68 5,43 46,43" fill="${f}" stroke="${s}" stroke-width="3"/>`,
+    arrow: `<path d="M5 45h72V20l38 40-38 40V75H5z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    "left-arrow": `<path d="M115 45H43V20L5 60l38 40V75h72z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    "up-arrow": `<path d="M45 115V43H20L60 5l40 38H75v72z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    "down-arrow": `<path d="M45 5v72H20l40 38 40-38H75V5z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    line: `<line x1="8" y1="60" x2="112" y2="60" stroke="${s}" stroke-width="6" stroke-linecap="round"/>`,
+    callout: `<path d="M8 8h104v72H42l-24 28v-28H8z" fill="${f}" stroke="${s}" stroke-width="4"/>`,
+    cross: `<path d="M42 5h36v37h37v36H78v37H42V78H5V42h37z" fill="${f}" stroke="${s}" stroke-width="3"/>`,
+  };
+  return `<svg viewBox="0 0 120 120" width="120" height="120" xmlns="http://www.w3.org/2000/svg">${shapes[shape] || shapes.rect}</svg>`;
+}
+
+function insertShape(shape = "rect", fill = "#38bdf8", stroke = "#0f172a") {
+  insertAtCursor(
+    `<span class="document-shape document-shape-${escapeHtml(shape)}" data-shape="${escapeHtml(shape)}" data-fill="${escapeHtml(fill)}" data-stroke="${escapeHtml(stroke)}" role="img" aria-label="${escapeHtml(shape)} shape">${shapeSvg(shape, fill, stroke)}</span>`,
+  );
+}
+
+function chartData(raw) {
+  const lines = String(raw || "")
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const rows = lines.map((line, index) => {
+    const parts = line.includes(",") ? line.split(",") : line.split("\t");
+    const label = (parts[0] || `Item ${index + 1}`).trim();
+    const value =
+      Number(String(parts[1] ?? parts[0] ?? 0).replace(/[^0-9.-]/g, "")) || 0;
+    return { label, value };
+  });
+  return rows.length
+    ? rows
+    : [
+        { label: "A", value: 3 },
+        { label: "B", value: 7 },
+        { label: "C", value: 5 },
+      ];
+}
+
+function renderChartSvg(type = "column", rawData = "", title = "Chart") {
+  const data = chartData(rawData);
+  const width = 640;
+  const height = 360;
+  const max = Math.max(1, ...data.map((item) => Math.abs(item.value)));
+  const palette = [
+    "#2563eb",
+    "#f59e0b",
+    "#10b981",
+    "#ef4444",
+    "#8b5cf6",
+    "#06b6d4",
+    "#ec4899",
+    "#64748b",
+  ];
+  const safeTitle = escapeHtml(title);
+  let body = "";
+  if (type === "pie" || type === "doughnut") {
+    const total = Math.max(
+      1,
+      data.reduce((sum, item) => sum + Math.max(0, item.value), 0),
+    );
+    let angle = 0;
+    body = data
+      .map((item, i) => {
+        const slice = (Math.max(0, item.value) / total) * Math.PI * 2;
+        const x1 = 140 + Math.cos(angle) * 90;
+        const y1 = 140 + Math.sin(angle) * 90;
+        angle += slice;
+        const x2 = 140 + Math.cos(angle) * 90;
+        const y2 = 140 + Math.sin(angle) * 90;
+        const large = slice > Math.PI ? 1 : 0;
+        return `<path d="M140 140 L${x1.toFixed(2)} ${y1.toFixed(2)} A90 90 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${palette[i % palette.length]}"/>`;
+      })
+      .join("");
+    if (type === "doughnut")
+      body += '<circle cx="140" cy="140" r="46" fill="white"/>';
+    body += data
+      .map(
+        (item, i) =>
+          `<rect x="310" y="${55 + i * 24}" width="12" height="12" fill="${palette[i % palette.length]}"/><text x="328" y="${66 + i * 24}" font-size="12">${escapeHtml(item.label)} ${item.value}</text>`,
+      )
+      .join("");
+  } else if (type === "scatter") {
+    body = `<line x1="55" y1="290" x2="590" y2="290" stroke="#64748b"/><line x1="55" y1="290" x2="55" y2="35" stroke="#64748b"/>`;
+    body += data
+      .map(
+        (item, i) =>
+          `<circle cx="${55 + (i + 1) * (500 / (data.length + 1))}" cy="${290 - (item.value / max) * 235}" r="6" fill="${palette[0]}"/>`,
+      )
+      .join("");
+  } else {
+    const chartW = 500;
+    const chartH = 235;
+    const gap = 8;
+    const barW = Math.max(8, chartW / data.length - gap);
+    const base = 290;
+    const points = data.map(
+      (item, i) =>
+        `${55 + i * (chartW / data.length) + barW / 2},${base - (item.value / max) * chartH}`,
+    );
+    body += `<line x1="55" y1="${base}" x2="585" y2="${base}" stroke="#64748b"/><line x1="55" y1="35" x2="55" y2="${base}" stroke="#64748b"/>`;
+    if (type === "line" || type === "area") {
+      const d = `M${points.join(" L")}`;
+      body +=
+        type === "area"
+          ? `<path d="${d} L585,${base} L55,${base} Z" fill="${palette[0]}33" stroke="${palette[0]}"/>`
+          : `<polyline points="${points.join(" ")}" fill="none" stroke="${palette[0]}" stroke-width="4"/>`;
+    } else
+      body += data
+        .map(
+          (item, i) =>
+            `<rect x="${55 + i * (chartW / data.length) + gap / 2}" y="${base - (item.value / max) * chartH}" width="${barW}" height="${(item.value / max) * chartH}" fill="${palette[i % palette.length]}"/>`,
+        )
+        .join("");
+    body += data
+      .map(
+        (item, i) =>
+          `<text x="${55 + i * (chartW / data.length) + barW / 2}" y="315" text-anchor="middle" font-size="11">${escapeHtml(item.label.slice(0, 14))}</text><text x="${55 + i * (chartW / data.length) + barW / 2}" y="${base - (item.value / max) * chartH - 5}" text-anchor="middle" font-size="10">${item.value}</text>`,
+      )
+      .join("");
+  }
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" height="320" role="img" aria-label="${safeTitle}"><title>${safeTitle}</title><text x="55" y="24" font-size="16" font-weight="700">${safeTitle}</text>${body}</svg>`;
+}
+
+function insertChart(type, rawData, title) {
+  const id = uniqueId("chart");
+  insertAtCursor(
+    `<figure class="document-chart document-figure" data-chart-type="${escapeHtml(type)}" data-chart-data="${escapeHtml(rawData)}" data-chart-title="${escapeHtml(title)}" id="${id}">${renderChartSvg(type, rawData, title)}</figure>`,
+  );
+}
+
+function refreshCharts() {
+  document
+    .querySelectorAll("#page-content .document-chart")
+    .forEach((chart) => {
+      const caption = chart
+        .querySelector(".figure-caption,.generated-caption")
+        ?.cloneNode(true);
+      chart.innerHTML = renderChartSvg(
+        chart.dataset.chartType || "column",
+        chart.dataset.chartData || "",
+        chart.dataset.chartTitle || "Chart",
+      );
+      if (caption) chart.append(caption);
+    });
+}
+
+function renderNotesPanel() {
+  /* notes are rendered in refreshNotes */
+}
+
+function noteTypeLabel(type) {
+  return type === "endnote" ? "Endnotes" : "Footnotes";
+}
+
+function refreshNotes(type = "footnote") {
+  const target = editor();
+  if (!target) return;
+  const prefix = type === "endnote" ? "en" : "fn";
+  const refs = [
+    ...target.querySelectorAll(`.note-ref[data-note-type="${type}"]`),
+  ];
+  let list = target.querySelector(`.document-notes[data-notes="${type}"]`);
+  const oldContents = new Map(
+    [...(list?.querySelectorAll(".note") || [])].map((note) => [
+      note.dataset.noteId,
+      note.querySelector(".note-text")?.textContent || "",
+    ]),
+  );
+  list?.remove();
+  if (!refs.length) return;
+  list = document.createElement("section");
+  list.className = `document-notes document-${type}s`;
+  list.dataset.notes = type;
+  list.innerHTML = `<h2>${noteTypeLabel(type)}</h2><ol></ol>`;
+  const ol = list.querySelector("ol");
+  refs.forEach((ref, index) => {
+    const n = index + 1;
+    const noteId = `${prefix}-${n}`;
+    const refId = `${prefix}ref-${n}`;
+    const content =
+      oldContents.get(ref.dataset.noteId) ||
+      oldContents.get(noteId) ||
+      ref.dataset.noteContent ||
+      ref.querySelector("a")?.title ||
+      "";
+    ref.dataset.noteId = noteId;
+    ref.id = refId;
+    const anchor = ref.querySelector("a") || document.createElement("a");
+    anchor.href = `#${noteId}`;
+    anchor.textContent = String(n);
+    anchor.removeAttribute("title");
+    if (!anchor.parentNode) ref.append(anchor);
+    ref.innerHTML = `<a href="#${noteId}">${n}</a>`;
+    ref.id = refId;
+    const li = document.createElement("li");
+    li.className = "note";
+    li.id = noteId;
+    li.dataset.noteId = noteId;
+    li.innerHTML = `<span class="note-text">${escapeHtml(content)}</span> <a class="note-back" href="#${refId}" aria-label="Back to reference">↩</a>`;
+    ol.append(li);
+  });
+  target.append(list);
+}
+
+function insertNote(type, content) {
+  const id = uniqueId(type === "endnote" ? "endnote" : "footnote");
+  insertAtCursor(
+    `<span class="note-ref" data-note-type="${type === "endnote" ? "endnote" : "footnote"}" data-note-id="${id}" data-note-content="${escapeHtml(content)}"><a href="#${id}">1</a></span>`,
+  );
+  refreshNotes(type === "endnote" ? "endnote" : "footnote");
+  changed();
+}
+
+function refreshCaptions() {
+  const target = editor();
+  if (!target) return;
+  const types = ["figure", "table", "equation"];
+  types.forEach((type) => {
+    const captions = [
+      ...target.querySelectorAll(
+        `.${type}-caption, .generated-caption[data-caption-type="${type}"]`,
+      ),
+    ].filter(
+      (caption) =>
+        caption.dataset.captionType === type ||
+        caption.classList.contains(`${type}-caption`),
+    );
+    captions.forEach((caption, index) => {
+      let title = caption.dataset.captionTitle;
+      if (title == null)
+        title =
+          caption.querySelector(".caption-text")?.textContent ||
+          caption.textContent
+            .replace(/^(Figure|Table|Equation)\s+\d+[:.\- ]*/i, "")
+            .trim();
+      title = title || "";
+      caption.dataset.captionTitle = title;
+      caption.dataset.captionType = type;
+      caption.dataset.refId =
+        caption.id || caption.dataset.refId || uniqueId(type);
+      caption.id = caption.dataset.refId;
+      const prefix =
+        type === "figure" ? "Figure" : type === "table" ? "Table" : "Equation";
+      caption.innerHTML = `<strong class="caption-label">${prefix} ${index + 1}</strong> <span class="caption-text">${escapeHtml(title)}</span>`;
+    });
+  });
+}
+
+function insertCaption(type = "figure", title = "Caption") {
+  const id = uniqueId(type);
+  const captionTag = type === "figure" ? "figcaption" : "p";
+  const safeType =
+    type === "table" ? "table" : type === "equation" ? "equation" : "figure";
+  const markup = `<${captionTag} class="${safeType}-caption generated-caption" data-caption-type="${safeType}" data-caption-title="${escapeHtml(title)}" id="${id}"><strong class="caption-label">${safeType} 1</strong> <span class="caption-text">${escapeHtml(title)}</span></${captionTag}>`;
+  const selected = insertedContentNode();
+  let wrapper =
+    selected?.closest?.(
+      ".media-wrapper.image-wrapper,.document-chart,.document-figure",
+    ) || null;
+  if (type === "table")
+    wrapper =
+      selected?.closest?.("table")?.closest?.(".media-wrapper") ||
+      selected?.closest?.("table") ||
+      null;
+  if (wrapper?.tagName === "TABLE") {
+    const p = document.createElement("p");
+    p.className = "table-caption generated-caption";
+    p.dataset.captionType = "table";
+    p.dataset.captionTitle = title;
+    p.id = id;
+    p.textContent = title;
+    wrapper.parentNode?.insertBefore(p, wrapper);
+  } else if (wrapper) {
+    const node = document.createElement(captionTag);
+    node.outerHTML = markup;
+    wrapper.append(document.createRange().createContextualFragment(markup));
+  } else insertAtCursor(markup);
+  refreshCaptions();
+  changed();
+}
+
+function crossReferenceTargets() {
+  refreshCaptions();
+  refreshNotes("footnote");
+  refreshNotes("endnote");
+  const target = editor();
+  if (!target) return [];
+  const blocks = [...target.querySelectorAll("h1,h2,h3,h4,h5,h6")]
+    .filter((node) => !node.closest(".generated-toc"))
+    .map((node, i) => {
+      node.id ||= uniqueId("heading");
+      return {
+        id: node.id,
+        label: `${"—".repeat(0)}${node.textContent.trim() || `Heading ${i + 1}`}`,
+        type: "heading",
+      };
+    });
+  const captions = [...target.querySelectorAll(".generated-caption[id]")].map(
+    (node) => ({
+      id: node.id,
+      label: node.textContent.trim(),
+      type: node.dataset.captionType || "caption",
+    }),
+  );
+  const bookmarks = [...target.querySelectorAll(".bookmark[id]")].map(
+    (node) => ({
+      id: node.id,
+      label: node.dataset.bookmark || node.id,
+      type: "bookmark",
+    }),
+  );
+  const notes = [...target.querySelectorAll(".note[id]")].map((node) => ({
+    id: node.id,
+    label: node.textContent.trim().slice(0, 60),
+    type: "note",
+  }));
+  return [...blocks, ...captions, ...bookmarks, ...notes];
+}
+
+function insertCrossReference(targetId, label = "") {
+  const target = crossReferenceTargets().find((item) => item.id === targetId);
+  if (!target) return;
+  insertAtCursor(
+    `<a class="cross-reference" href="#${escapeHtml(target.id)}" data-ref-target="${escapeHtml(target.id)}">${escapeHtml(label || target.label)}</a>`,
+  );
+}
+function insertBookmark(name) {
+  const id = uniqueId("bookmark");
+  insertAtCursor(
+    `<span class="bookmark" id="${id}" data-bookmark="${escapeHtml(name || id)}">${escapeHtml(name || "Bookmark")}</span>`,
+  );
+}
+
+function refreshToc() {
+  const target = editor();
+  if (!target) return;
+  const headings = [...target.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter(
+    (node) => !node.closest(".generated-toc,.document-notes"),
+  );
+  let toc = target.querySelector(".generated-toc");
+  if (!toc) return;
+  headings.forEach((heading, index) => {
+    heading.id ||= uniqueId("section");
+    void index;
+  });
+  const levels = headings.map((heading) => Number(heading.tagName[1]) || 1);
+  const baseLevel = Math.min(...levels, 1);
+  toc.innerHTML = `<h2>Contents</h2><ol>${headings.map((heading) => `<li class="toc-level-${(Number(heading.tagName[1]) || 1) - baseLevel + 1}"><a href="#${heading.id}">${escapeHtml(heading.textContent.trim())}</a></li>`).join("")}</ol>`;
+}
+
+function insertToc() {
+  const sel = window.getSelection();
+  let node = sel?.anchorNode;
+  if (node?.nodeType === 3) node = node.parentElement;
+  const existing = editor()?.querySelector(".generated-toc");
+  if (existing) {
+    refreshToc();
+    return;
+  }
+  insertAtCursor(
+    '<nav class="generated-toc" data-toc><h2>Contents</h2><ol></ol></nav><p><br></p>',
+  );
+  refreshToc();
+  changed();
+  void node;
+}
+
+function insertTableOfFigures(type = "figure") {
+  const items = [...(editor()?.querySelectorAll(`.${type}-caption`) || [])];
+  const html = `<nav class="generated-table-of-figures" data-tof-type="${type}"><h2>${type === "table" ? "Tables" : type === "equation" ? "Equations" : "Figures"}</h2><ol>${items.map((item) => `<li><a href="#${item.id}">${escapeHtml(item.textContent)}</a></li>`).join("")}</ol></nav>`;
+  insertAtCursor(html);
+  changed();
+}
+
+function insertIndexEntry(term) {
+  insertAtCursor(
+    `<span class="index-entry" data-index="${escapeHtml(term)}">${escapeHtml(term)}</span>`,
+  );
+}
+function insertIndex() {
+  const terms = [
+    ...new Set(
+      [...(editor()?.querySelectorAll(".index-entry") || [])]
+        .map((node) => node.dataset.index || node.textContent.trim())
+        .filter(Boolean),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+  insertAtCursor(
+    `<nav class="generated-index"><h2>Index</h2><ol>${terms.map((term) => `<li>${escapeHtml(term)}</li>`).join("")}</ol></nav>`,
+  );
+  changed();
+}
+
+function authorsText(authors) {
+  if (Array.isArray(authors)) return authors.join(", ");
+  return String(authors || "Unknown author");
+}
+function referenceAuthors(ref) {
+  return authorsText(ref.authors || ref.metadata?.authors || []);
+}
+function citationLabel(ref, index, style = "apa") {
+  const authors = referenceAuthors(ref);
+  const year = ref.publication_year || ref.metadata?.year || "n.d.";
+  const title = ref.title || "Untitled";
+  const publisher = ref.publisher || "";
+  if (style === "ieee")
+    return `[${index + 1}] ${authors}, “${title},”${publisher ? ` ${publisher},` : ""} ${year}.`;
+  if (style === "mla")
+    return `${authors}. <em>${escapeHtml(title)}</em>. ${publisher ? `${escapeHtml(publisher)}, ` : ""}${year}.`;
+  if (style === "chicago")
+    return `${authors}. <em>${escapeHtml(title)}</em>. ${publisher ? `${escapeHtml(publisher)}, ` : ""}${year}.`;
+  if (style === "harvard")
+    return `${authors} (${year}) <em>${escapeHtml(title)}</em>. ${publisher ? `${escapeHtml(publisher)}.` : ""}`;
+  return `${authors} (${year}). <em>${escapeHtml(title)}</em>.${publisher ? ` ${escapeHtml(publisher)}.` : ""}`;
+}
+
+function insertCitation(refId) {
+  const index = references.findIndex((ref) => ref.id === refId);
+  if (index < 0) return;
+  insertAtCursor(
+    `<a class="citation-ref" href="#reference-${refId}" data-reference-id="${escapeHtml(refId)}" id="${uniqueId("cite")}">[${index + 1}]</a>`,
+  );
+}
+function insertBibliography() {
+  const style =
+    document.getElementById("citation-style")?.value ||
+    references[0]?.citation_style ||
+    "apa";
+  const body = references
+    .map(
+      (ref, i) =>
+        `<li id="reference-${escapeHtml(ref.id)}">${citationLabel(ref, i, style)}</li>`,
+    )
+    .join("");
+  insertAtCursor(
+    `<section class="bibliography generated-bibliography" data-bibliography><h2>Bibliography</h2><ol>${body}</ol></section><p><br></p>`,
+  );
+  changed();
+}
+
+function renderReferences() {
+  const host = document.getElementById("reference-list");
+  if (!host) return;
+  host.innerHTML = references.length
+    ? references
+        .map(
+          (ref) =>
+            `<article class="reference-card" data-reference-id="${escapeHtml(ref.id)}"><strong>${escapeHtml(ref.title)}</strong><small>${escapeHtml(referenceAuthors(ref))} · ${escapeHtml(ref.publication_year || "n.d.")}</small><div class="reference-actions"><button type="button" data-ref-action="insert" data-id="${escapeHtml(ref.id)}">Cite</button><button type="button" data-ref-action="delete" data-id="${escapeHtml(ref.id)}">Delete</button></div></article>`,
+        )
+        .join("")
+    : '<p class="inspector-hint">No references yet.</p>';
+}
+
+async function loadReferences() {
+  if (!projectId()) return;
+  try {
+    const data = await ctx.api(`/projects/${projectId()}/references`);
+    references = data.references || [];
+    renderReferences();
+  } catch (err) {
+    toast(err.message || "Could not load references", "error");
+  }
+}
+async function addReference() {
+  const title = document.getElementById("reference-title")?.value.trim();
+  if (!title) {
+    toast("A reference title is required.", "warning");
+    return;
+  }
+  const authors = (document.getElementById("reference-authors")?.value || "")
+    .split(/[;,]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const yearValue = document.getElementById("reference-year")?.value;
+  const publisher = document
+    .getElementById("reference-publisher")
+    ?.value.trim();
+  const body = {
+    title,
+    authors,
+    publication_year: yearValue ? Number(yearValue) : null,
+    publisher,
+    citation_style: document.getElementById("citation-style")?.value || "apa",
+    metadata: {
+      type: document.getElementById("reference-type")?.value || "book",
+    },
+  };
+  try {
+    await ctx.api(`/projects/${projectId()}/references`, {
+      method: "POST",
+      body,
+    });
+    [
+      "reference-title",
+      "reference-authors",
+      "reference-year",
+      "reference-publisher",
+    ].forEach((id) => setField(id, ""));
+    await loadReferences();
+    toast("Reference added.", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+async function deleteReference(id) {
+  try {
+    await ctx.api(`/projects/${projectId()}/references`, {
+      method: "DELETE",
+      params: { id },
+    });
+    await loadReferences();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function commentAnchorFor(id, quote = "") {
+  return `<span class="comment-anchor" data-comment-id="${id}" title="${escapeHtml(quote)}"></span>`;
+}
+function selectedHtml() {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || sel.isCollapsed) return "";
+  const frag = sel.getRangeAt(0).cloneContents();
+  const host = document.createElement("div");
+  host.append(frag);
+  return host.innerHTML;
+}
+function insertCommentAnchor(id, quote) {
+  const target = editor();
+  if (!target) return;
+  target.focus();
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || !target.contains(sel.anchorNode)) return;
+  const range = sel.getRangeAt(0);
+  const anchor = document.createElement("span");
+  anchor.className = "comment-anchor";
+  anchor.dataset.commentId = id;
+  anchor.title = quote;
+  if (range.collapsed) {
+    anchor.classList.add("comment-point");
+    anchor.textContent = "";
+    range.insertNode(anchor);
+  } else {
+    try {
+      range.surroundContents(anchor);
+    } catch {
+      const contents = range.extractContents();
+      anchor.append(contents);
+      range.insertNode(anchor);
+    }
+  }
+  changed();
+  void commentAnchorFor;
+}
+
+function renderComments() {
+  const host = document.getElementById("comment-list");
+  if (!host) return;
+  const docId = activeDocId();
+  const visible = comments.filter(
+    (comment) => !docId || comment.document_id === docId,
+  );
+  const showResolved = document.getElementById(
+    "comments-show-resolved",
+  )?.checked;
+  const filtered = showResolved
+    ? visible
+    : visible.filter((comment) => comment.status !== "resolved");
+  host.innerHTML = filtered.length
+    ? filtered
+        .map((comment) => {
+          const data = comment.anchor_data || {};
+          const replies = Array.isArray(data.replies) ? data.replies : [];
+          return `<article class="comment-card ${comment.status === "resolved" ? "resolved" : ""}" data-comment-card="${escapeHtml(comment.id)}"><blockquote>${escapeHtml(data.quote || data.selected_text || "Document comment")}</blockquote><p>${escapeHtml(comment.content)}</p><small>${escapeHtml(data.author_name || comment.author_name || "You")} · ${new Date(comment.created_at || Date.now()).toLocaleString()}</small>${replies.map((reply) => `<div class="comment-reply"><strong>${escapeHtml(reply.author_name || "You")}</strong><p>${escapeHtml(reply.content)}</p></div>`).join("")}<div class="comment-reply-form"><input type="text" class="comment-reply-input" placeholder="Reply..."><button type="button" data-comment-action="reply" data-id="${escapeHtml(comment.id)}">Reply</button></div><div class="comment-actions"><button type="button" data-comment-action="resolve" data-id="${escapeHtml(comment.id)}">${comment.status === "resolved" ? "Reopen" : "Resolve"}</button><button type="button" data-comment-action="edit" data-id="${escapeHtml(comment.id)}">Edit</button><button type="button" data-comment-action="delete" data-id="${escapeHtml(comment.id)}">Delete</button><button type="button" data-comment-action="goto" data-id="${escapeHtml(comment.id)}">Go to</button></div></article>`;
+        })
+        .join("")
+    : '<p class="inspector-hint">No comments in this view.</p>';
+}
+
+async function loadComments() {
+  if (!projectId()) return;
+  try {
+    const params = {};
+    if (activeDocId()) params.document_id = activeDocId();
+    const data = await ctx.api(`/projects/${projectId()}/comments`, { params });
+    comments = data.comments || [];
+    renderComments();
+  } catch (err) {
+    toast(err.message || "Could not load comments", "error");
+  }
+}
+async function addComment() {
+  const input = document.getElementById("comment-input");
+  const content = input?.value.trim();
+  if (!content) {
+    toast("Enter a comment first.", "warning");
+    return;
+  }
+  const docId = activeDocId();
+  if (!docId) {
+    toast("Open a chapter first.", "warning");
+    return;
+  }
+  const sel = window.getSelection();
+  const quote = (sel?.toString() || "").slice(0, 500);
+  const id = uniqueId("comment");
+  const anchorData = {
+    quote,
+    selected_text: quote,
+    author_name: currentUserName(),
+    replies: [],
+    source: "web",
+  };
+  insertCommentAnchor(id, quote); // insert temporary anchor id, replace after server responds
+  let temporary = editor()?.querySelector(`[data-comment-id="${id}"]`);
+  try {
+    const data = await ctx.api(`/projects/${projectId()}/comments`, {
+      method: "POST",
+      body: { document_id: docId, content, anchor_data: anchorData },
+    });
+    const serverId = data.comment?.id || id;
+    if (temporary) {
+      temporary.dataset.commentId = serverId;
+    }
+    if (input) input.value = "";
+    await loadComments();
+    changed();
+  } catch (err) {
+    temporary?.replaceWith(...(temporary.childNodes || []));
+    toast(err.message || "Could not add comment", "error");
+  }
+}
+async function updateComment(id, patch) {
+  try {
+    await ctx.api(`/projects/${projectId()}/comments`, {
+      method: "PATCH",
+      body: { id, ...patch },
+    });
+    await loadComments();
+  } catch (err) {
+    toast(err.message || "Could not update comment", "error");
+  }
+}
+async function deleteComment(id) {
+  try {
+    await ctx.api(`/projects/${projectId()}/comments`, {
+      method: "DELETE",
+      params: { id },
+    });
+    const anchor = editor()?.querySelector(`[data-comment-id="${id}"]`);
+    if (anchor) {
+      const parent = anchor.parentNode;
+      while (anchor.firstChild) parent.insertBefore(anchor.firstChild, anchor);
+      parent.removeChild(anchor);
+      parent.normalize();
+      changed();
+    }
+    await loadComments();
+  } catch (err) {
+    toast(err.message || "Could not delete comment", "error");
+  }
+}
+async function replyComment(id, content) {
+  const comment = comments.find((item) => item.id === id);
+  if (!comment || !content.trim()) return;
+  const data = comment.anchor_data || {};
+  const replies = Array.isArray(data.replies) ? data.replies : [];
+  replies.push({
+    id: uniqueId("reply"),
+    content: content.trim().slice(0, 4000),
+    author_name: currentUserName(),
+    created_at: new Date().toISOString(),
+  });
+  await updateComment(id, { anchor_data: { ...data, replies } });
+}
+
+function renderReview() {
+  const host = document.getElementById("review-change-list");
+  if (!host) return;
+  const changes = [...(editor()?.querySelectorAll("[data-change]") || [])];
+  host.innerHTML = changes.length
+    ? changes
+        .map(
+          (node, i) =>
+            `<article class="review-change" data-change-index="${i}"><strong>${escapeHtml(node.dataset.change || "change")}</strong><small>${escapeHtml(node.dataset.author || "")} · ${escapeHtml(node.dataset.time || "")}</small><p>${escapeHtml(node.textContent.slice(0, 180))}</p><button type="button" data-change-action="accept" data-id="${escapeHtml(node.dataset.changeId)}">Accept</button><button type="button" data-change-action="reject" data-id="${escapeHtml(node.dataset.changeId)}">Reject</button></article>`,
+        )
+        .join("")
+    : '<p class="inspector-hint">No tracked changes.</p>';
+}
+
+function unwrapNode(node) {
+  const parent = node.parentNode;
+  if (!parent) return;
+  while (node.firstChild) parent.insertBefore(node.firstChild, node);
+  parent.removeChild(node);
+  parent.normalize();
+}
+function restoreFragment(html) {
+  const frag = document.createRange().createContextualFragment(html || "");
+  return frag;
+}
+
+function acceptChange(node, action = "accept") {
+  if (!node) return;
+  const type = node.dataset.change || "insertion";
+  if (action === "accept") {
+    if (type === "deletion") node.remove();
+    else unwrapNode(node);
+  } else {
+    if (type === "insertion") node.remove();
+    else if (type === "deletion") unwrapNode(node);
+    else {
+      const original = node.dataset.originalHtml;
+      if (original != null) {
+        const frag = restoreFragment(original);
+        node.replaceWith(frag);
+      } else unwrapNode(node);
+    }
+  }
+  changed();
+  renderReview();
+}
+function acceptAllChanges(action = "accept", root = editor()) {
+  [...(root?.querySelectorAll("[data-change]") || [])].forEach((node) => {
+    if (node.isConnected) acceptChange(node, action);
+  });
+}
+
+function insertTrackedText(text) {
+  const target = editor();
+  if (!target) return;
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return;
+  let range = sel.getRangeAt(0);
+  const id = uniqueId("change");
+  let insertionAnchor = null;
+  if (!range.collapsed) {
+    const original = document.createElement("del");
+    original.className = "track-deletion";
+    original.dataset.change = "deletion";
+    original.dataset.changeId = uniqueId("change");
+    original.dataset.author = currentUserName();
+    original.dataset.time = new Date().toISOString();
+    original.append(range.extractContents());
+    range.insertNode(original);
+    insertionAnchor = original;
+  }
+  const ins = document.createElement("ins");
+  ins.className = "track-insertion";
+  ins.dataset.change = "insertion";
+  ins.dataset.changeId = id;
+  ins.dataset.author = currentUserName();
+  ins.dataset.time = new Date().toISOString();
+  ins.textContent = text;
+  if (insertionAnchor) {
+    const after = document.createRange();
+    after.setStartAfter(insertionAnchor);
+    after.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(after);
+    range = after;
+  }
+  range.insertNode(ins);
+  range = document.createRange();
+  range.setStartAfter(ins);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  changed();
+}
+
+function insertTrackedHtml(html) {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return;
+  let range = sel.getRangeAt(0);
+  const original = range.cloneContents();
+  void original;
+  const ins = document.createElement("ins");
+  ins.className = "track-insertion";
+  ins.dataset.change = "insertion";
+  ins.dataset.changeId = uniqueId("change");
+  ins.dataset.author = currentUserName();
+  ins.dataset.time = new Date().toISOString();
+  ins.append(restoreFragment(stripMergeFormatting(html, true)));
+  if (!range.collapsed) {
+    const deleted = document.createElement("del");
+    deleted.className = "track-deletion";
+    deleted.dataset.change = "deletion";
+    deleted.dataset.changeId = uniqueId("change");
+    deleted.dataset.author = currentUserName();
+    deleted.dataset.time = new Date().toISOString();
+    deleted.append(range.extractContents());
+    range.insertNode(deleted);
+    range = document.createRange();
+    range.setStartAfter(deleted);
+    range.collapse(true);
+  }
+  range.insertNode(ins);
+  range = document.createRange();
+  range.setStartAfter(ins);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  changed();
+}
+
+function markDeletion(direction = "backward") {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return;
+  let range = sel.getRangeAt(0);
+  if (!range.collapsed) {
+    const del = document.createElement("del");
+    del.className = "track-deletion";
+    del.dataset.change = "deletion";
+    del.dataset.changeId = uniqueId("change");
+    del.dataset.author = currentUserName();
+    del.dataset.time = new Date().toISOString();
+    del.append(range.extractContents());
+    range.insertNode(del);
+    changed();
+    return;
+  }
+  const node = range.startContainer;
+  if (node.nodeType !== 3) return;
+  const offset = range.startOffset;
+  if (direction === "backward" && offset > 0) {
+    range.setStart(node, offset - 1);
+    range.setEnd(node, offset);
+  } else if (direction === "forward" && offset < node.length) {
+    range.setStart(node, offset);
+    range.setEnd(node, offset + 1);
+  } else return;
+  const del = document.createElement("del");
+  del.className = "track-deletion";
+  del.dataset.change = "deletion";
+  del.dataset.changeId = uniqueId("change");
+  del.dataset.author = currentUserName();
+  del.dataset.time = new Date().toISOString();
+  del.append(range.extractContents());
+  range.insertNode(del);
+  range = document.createRange();
+  range.setStartAfter(del);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  changed();
+}
+
+function applyTrackedFormatting(command, value = null) {
+  const target = editor();
+  if (!target) return;
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || sel.isCollapsed) return;
+  const range = sel.getRangeAt(0);
+  const original = document.createElement("div");
+  original.append(range.cloneContents());
+  const wrapper = document.createElement("span");
+  wrapper.className = "track-formatting";
+  wrapper.dataset.change = "formatting";
+  wrapper.dataset.format = command;
+  wrapper.dataset.changeId = uniqueId("change");
+  wrapper.dataset.author = currentUserName();
+  wrapper.dataset.time = new Date().toISOString();
+  wrapper.dataset.originalHtml = original.innerHTML;
+  wrapper.append(range.extractContents());
+  range.insertNode(wrapper);
+  const inner = document.createRange();
+  inner.selectNodeContents(wrapper);
+  sel.removeAllRanges();
+  sel.addRange(inner);
+  document.execCommand(command, false, value);
+  changed();
+}
+
+function renderAccessibility() {
+  const host = document.getElementById("accessibility-results");
+  if (!host) return;
+  const target = editor();
+  if (!target) return;
+  const issues = [];
+  const add = (type, message, node) =>
+    issues.push({
+      type,
+      message,
+      snippet:
+        node?.outerHTML?.slice(0, 120) ||
+        node?.textContent?.slice(0, 120) ||
+        "",
+    });
+  target.querySelectorAll("img").forEach((img) => {
+    if (!img.hasAttribute("alt"))
+      add("image-alt", "Image has no alt attribute.", img);
+    else if (!img.alt.trim() && img.dataset.decorative !== "true")
+      add(
+        "image-alt",
+        "Image alt is empty; confirm it is decorative or add a description.",
+        img,
+      );
+  });
+  const headings = [...target.querySelectorAll("h1,h2,h3,h4,h5,h6")];
+  let previous = 0;
+  headings.forEach((heading) => {
+    const level = Number(heading.tagName[1]);
+    if (!heading.textContent.trim())
+      add("empty-heading", "Heading is empty.", heading);
+    if (previous && level > previous + 1)
+      add(
+        "heading-order",
+        `Heading level jumps from H${previous} to H${level}.`,
+        heading,
+      );
+    previous = level;
+  });
+  if (!headings.length) add("heading", "No heading found.", target);
+  target.querySelectorAll("a").forEach((a) => {
+    const text = (
+      a.textContent ||
+      a.querySelector("img")?.alt ||
+      a.getAttribute("aria-label") ||
+      ""
+    ).trim();
+    if (!text) add("link-name", "Link has no accessible name.", a);
+    if (!a.getAttribute("href"))
+      add("link-href", "Link has no destination.", a);
+    else if (/^javascript:/i.test(a.href))
+      add("link-href", "JavaScript links are unsafe.", a);
+    if (/^(click here|here|read more|more|link)$/i.test(text))
+      add("link-text", `Vague link text: “${text}”.`, a);
+    if (a.target === "_blank" && !/noopener/i.test(a.rel))
+      add("link-rel", 'New-tab link should include rel="noopener".', a);
+  });
+  target.querySelectorAll("table").forEach((table) => {
+    if (!table.querySelector("th"))
+      add("table-header", "Table has no header cells.", table);
+    if (!table.querySelector("caption"))
+      add("table-caption", "Table has no caption.", table);
+    table.querySelectorAll("th").forEach((th) => {
+      if (!th.getAttribute("scope") && !th.id)
+        add("table-scope", "Header cell should have scope or id.", th);
+    });
+  });
+  target.querySelectorAll("iframe,embed,object,video,audio").forEach((node) => {
+    if (!node.getAttribute("title") && !node.getAttribute("aria-label"))
+      add("media-title", "Embedded media needs a title or label.", node);
+  });
+  [...target.querySelectorAll("*[id]")].forEach((node, i, all) => {
+    if (all.findIndex((other) => other.id === node.id) !== i)
+      add("duplicate-id", `Duplicate id: ${node.id}.`, node);
+  });
+  target.querySelectorAll("p,li,h1,h2,h3,h4,h5,h6").forEach((node) => {
+    const style = getComputedStyle(node);
+    const size = parseFloat(style.fontSize) || 0;
+    if (size && size < 12) add("font-size", "Text may be too small.", node);
+    if (style.textAlign === "justify")
+      add("justified-text", "Justified text can reduce readability.", node);
+    if (parseFloat(style.lineHeight) / size < 1.2)
+      add("line-height", "Line height may be too tight.", node);
+  });
+  // WCAG contrast checks for elements with an explicit foreground colour.
+  target
+    .querySelectorAll("p,li,h1,h2,h3,h4,h5,h6,span,a,td,th")
+    .forEach((node) => {
+      if (!node.textContent.trim()) return;
+      const style = getComputedStyle(node);
+      const fg = cssRgb(style.color);
+      if (!fg) return;
+      let bg = cssRgb(style.backgroundColor);
+      if (!bg) {
+        let parent = node.parentElement;
+        while (parent && parent !== target) {
+          const pb = cssRgb(getComputedStyle(parent).backgroundColor);
+          if (pb) {
+            bg = pb;
+            break;
+          }
+          parent = parent.parentElement;
+        }
+      }
+      bg ||= [255, 255, 255];
+      const ratio = contrastRatio(fg, bg);
+      const large =
+        parseFloat(style.fontSize) >= 24 ||
+        (parseFloat(style.fontSize) >= 18.66 &&
+          Number(style.fontWeight) >= 700);
+      if (ratio < (large ? 3 : 4.5))
+        add(
+          "contrast",
+          `Contrast ${ratio.toFixed(2)}:1; needs ${large ? 3 : 4.5}:1.`,
+          node,
+        );
+    });
+  if (!document.documentElement.lang)
+    add(
+      "document-language",
+      "Document language is missing.",
+      document.documentElement,
+    );
+  if (!currentProject().title)
+    add("document-title", "Document title is missing.", target);
+  host.innerHTML = issues.length
+    ? `<p><strong>${issues.length} issue${issues.length === 1 ? "" : "s"}</strong></p><ul>${issues.map((issue) => `<li class="accessibility-issue" data-type="${issue.type}"><strong>${escapeHtml(issue.type)}</strong> ${escapeHtml(issue.message)}<code>${escapeHtml(issue.snippet)}</code></li>`).join("")}</ul>`
+    : '<p class="accessibility-pass">No issues found by automated checks. Manual review is still required.</p>';
+}
+
+function cssRgb(value) {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.fillStyle = "#000";
+    context.fillStyle = value;
+    const output = context.fillStyle;
+    if (output.startsWith("#"))
+      return [1, 3, 5].map((i) => parseInt(output.slice(i, i + 2), 16));
+    const match = output.match(
+      /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/,
+    );
+    if (!match) return null;
+    if (match[4] !== undefined && Number(match[4]) === 0) return null;
+    return match.slice(1, 4).map(Number);
+  } catch {
+    return null;
+  }
+}
+function luminance(rgb) {
+  const values = rgb.map((n) => {
+    const v = n / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+}
+function contrastRatio(a, b) {
+  const l1 = luminance(a);
+  const l2 = luminance(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+async function renderVersionHistory() {
+  const host = document.getElementById("version-list");
+  if (!host || !projectId() || !activeDocId()) return;
+  try {
+    const params = { document_id: activeDocId() };
+    const data = await ctx.api(`/projects/${projectId()}/revisions`, {
+      params,
+    });
+    revisions = data.revisions || [];
+    host.innerHTML = revisions.length
+      ? revisions
+          .map(
+            (revision) =>
+              `<article class="version-card"><strong>${escapeHtml(revision.label || `Revision ${revision.revision}`)}</strong><small>${new Date(revision.created_at || Date.now()).toLocaleString()} · revision ${revision.revision}</small><button type="button" data-version-action="restore" data-id="${escapeHtml(revision.id)}">Restore</button></article>`,
+          )
+          .join("")
+      : '<p class="inspector-hint">No saved versions yet.</p>';
+  } catch (err) {
+    toast(err.message || "Could not load versions", "error");
+  }
+}
+async function createVersion(label = "") {
+  if (!projectId() || !activeDocId()) return;
+  try {
+    ctx.markUnsaved?.();
+    await ctx.save?.();
+    await ctx.api(`/projects/${projectId()}/revisions`, {
+      method: "POST",
+      body: {
+        document_id: activeDocId(),
+        label: label || `Snapshot ${new Date().toLocaleString()}`,
+      },
+    });
+    await renderVersionHistory();
+    toast("Version saved.", "success");
+  } catch (err) {
+    toast(err.message || "Could not save version", "error");
+  }
+}
+async function restoreVersion(id) {
+  if (!projectId() || !id) return;
+  try {
+    // Preserve currently rendered edits, then let the server restore + back up atomically.
+    ctx.markUnsaved?.();
+    await ctx.save?.();
+    await ctx.api(`/projects/${projectId()}/revisions`, {
+      method: "PATCH",
+      body: { id, restore: true },
+    });
+    window.location.reload();
+  } catch (err) {
+    toast(err.message || "Could not restore version", "error");
+  }
+}
+
+async function wordCount(scope = "chapter") {
+  const target = editor();
+  let chapterHtml = target?.innerHTML || "";
+  let count = 0;
+  if (scope === "selection") {
+    const sel = window.getSelection();
+    count = sel?.toString().trim().match(/\S+/g)?.length || 0;
+  } else if (scope === "chapter") {
+    count = countWords(chapterHtml);
+  } else if (scope === "book") {
+    if (projectId()) {
+      const data = await ctx.api(`/projects/${projectId()}/documents`);
+      const docs = data.documents || [];
+      let html = "";
+      for (const doc of docs) {
+        const full = await ctx.api(`/projects/${projectId()}/documents`, {
+          params: { id: doc.id },
+        });
+        html += (full.document?.content_json?.html || "") + " ";
+      }
+      count = countWords(html);
+    }
+  }
+  const output = document.getElementById("review-word-count");
+  if (output) output.textContent = String(count);
+  return count;
+}
+
+function renderNamedStyles() {
+  const host = document.getElementById("named-style-list");
+  if (!host) return;
+  const styles = currentLayout.namedStyles || [];
+  host.innerHTML = styles.length
+    ? styles
+        .map(
+          (style) =>
+            `<button type="button" class="named-style-card" data-style-action="apply" data-id="${escapeHtml(style.id)}"><strong>${escapeHtml(style.name)}</strong><small>${escapeHtml(style.tag || "p")}</small></button>`,
+        )
+        .join("")
+    : '<p class="inspector-hint">No custom styles.</p>';
+  const select = document.getElementById("named-style-select");
+  if (select) {
+    select.innerHTML =
+      '<option value="">Choose named style…</option>' +
+      styles
+        .map(
+          (style) =>
+            `<option value="${escapeHtml(style.id)}">${escapeHtml(style.name)}</option>`,
+        )
+        .join("");
+  }
+}
+function renderThemes() {
+  const host = document.getElementById("theme-list");
+  if (!host) return;
+  const themes = [...THEMES, ...(currentLayout.customThemes || [])];
+  host.innerHTML = themes
+    .map(
+      (theme) =>
+        `<button type="button" class="theme-card ${currentLayout.theme === theme.id ? "active" : ""}" data-theme-id="${escapeHtml(theme.id)}"><span class="theme-swatch" style="background:${escapeHtml(theme.pageColor || "#fff")};color:${escapeHtml(theme.accent || "#000")}">Aa</span><strong>${escapeHtml(theme.name)}</strong></button>`,
+    )
+    .join("");
+}
+function applyNamedStyle(id, modify = false) {
+  const style = (currentLayout.namedStyles || []).find(
+    (item) => item.id === id,
+  );
+  if (!style) return;
+  let block = currentBlock();
+  if (!block) return;
+  if (style.tag && block.tagName.toLowerCase() !== style.tag) {
+    document.execCommand("formatBlock", false, style.tag);
+    block = currentBlock();
+  }
+  if (block) {
+    if (!modify) {
+      block.style.cssText = "";
+    }
+    Object.assign(block.style, style.css || {});
+    block.classList.add("named-style");
+    block.dataset.namedStyle = style.id;
+    if (!modify) {
+    }
+  }
+  changed();
+}
+function createNamedStyle(name) {
+  const block = currentBlock();
+  if (!name) return;
+  const css = {};
+  if (block) {
+    [
+      "color",
+      "backgroundColor",
+      "fontFamily",
+      "fontSize",
+      "fontWeight",
+      "fontStyle",
+      "textDecoration",
+      "textAlign",
+      "lineHeight",
+      "marginTop",
+      "marginBottom",
+      "marginLeft",
+      "marginRight",
+      "textIndent",
+      "paddingLeft",
+      "letterSpacing",
+    ].forEach((key) => {
+      if (block.style?.[key]) css[key] = block.style[key];
+    });
+  }
+  const style = {
+    id: uniqueId("style"),
+    name: name.slice(0, 120),
+    tag: block?.tagName?.toLowerCase() || "p",
+    css,
+  };
+  currentLayout.namedStyles.push(style);
+  applyLayout();
+  persistLayout();
+  renderNamedStyles();
+  applyNamedStyle(style.id);
+}
+function modifyNamedStyle(id) {
+  const style = (currentLayout.namedStyles || []).find(
+    (item) => item.id === id,
+  );
+  if (!style) return;
+  const block = currentBlock();
+  if (!block) return;
+  const css = {};
+  [
+    "color",
+    "backgroundColor",
+    "fontFamily",
+    "fontSize",
+    "fontWeight",
+    "fontStyle",
+    "textDecoration",
+    "textAlign",
+    "lineHeight",
+    "marginTop",
+    "marginBottom",
+    "marginLeft",
+    "marginRight",
+    "textIndent",
+    "paddingLeft",
+    "letterSpacing",
+  ].forEach((key) => {
+    if (block.style?.[key]) css[key] = block.style[key];
+  });
+  style.css = css;
+  style.tag = block.tagName.toLowerCase();
+  persistLayout();
+  renderNamedStyles();
+}
+function resetNamedStyle(id) {
+  const style = (currentLayout.namedStyles || []).find(
+    (item) => item.id === id,
+  );
+  if (!style) return;
+  style.css = {};
+  persistLayout();
+  renderNamedStyles();
+}
+function deleteNamedStyle(id) {
+  currentLayout.namedStyles = (currentLayout.namedStyles || []).filter(
+    (item) => item.id !== id,
+  );
+  editor()
+    ?.querySelectorAll(`[data-named-style="${id}"]`)
+    .forEach((node) => node.classList.remove("named-style"));
+  applyLayout();
+  persistLayout();
+  renderNamedStyles();
+}
+
+function applyParagraphSpacing() {
+  const blocks = selectedBlocks();
+  for (const block of blocks) {
+    const set = (id, prop, unit = "px") => {
+      const raw = document.getElementById(id)?.value;
+      if (raw !== "" && raw != null)
+        block.style[prop] =
+          Number(raw) >= 0 ? `${Number(raw)}${unit}` : block.style[prop];
+    };
+    set("space-before", "marginTop");
+    set("space-after", "marginBottom");
+    set("left-indent", "marginLeft");
+    set("right-indent", "marginRight");
+    set("first-line-indent", "textIndent");
+    set("paragraph-line-height", "lineHeight", "");
+    const hanging = document.getElementById("hanging-indent")?.checked;
+    if (hanging) {
+      const left = Number(document.getElementById("left-indent")?.value) || 0;
+      block.style.marginLeft = `${Math.max(left, 12)}px`;
+      block.style.textIndent = `${-(Number(document.getElementById("first-line-indent")?.value) || 12)}px`;
+    }
+  }
+  changed();
+}
+function selectedBlocks() {
+  const target = editor();
+  if (!target) return [];
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return currentBlock() ? [currentBlock()] : [];
+  const range = sel.getRangeAt(0);
+  if (range.collapsed) return currentBlock() ? [currentBlock()] : [];
+  return [
+    ...target.querySelectorAll("p,h1,h2,h3,h4,h5,h6,blockquote,pre,li,div"),
+  ].filter((node) => range.intersectsNode(node));
+}
+function applyLineSpacing(value) {
+  const numeric =
+    { single: 1, 1.5: 1.5, double: 2, 1.15: 1.15 }[value] ||
+    Number(value) ||
+    1.8;
+  for (const block of selectedBlocks())
+    block.style.lineHeight = String(numeric);
+  changed();
+}
+
+function mountReview() {
+  /* panel is injected in mountExpansion */
+}
+
+function mountExpansion() {
+  injectTabs();
+  injectFormattingControls();
+  injectInsertPanel();
+  injectDesignPanel();
+  injectLayoutPanel();
+  injectReferencesPanel();
+  injectReviewPanel();
+  injectViewPanel();
+  injectFilePanel();
+  injectHelpPanel();
+  injectCommandPalette();
+  injectMailingsPanel();
+  injectDrawPanel();
+  injectContextualPanels();
+  wireOriginalPageControls();
+}
+
+function wireOriginalPageControls() {
+  document.getElementById("inspector-page-size")?.addEventListener("change", (event) => {
+    updateLayout("pageSize", event.target.value);
+    syncLayoutControls();
+  });
+  for (const side of ["top", "right", "bottom", "left"]) {
+    document.getElementById(`inspector-margin-${side}`)?.addEventListener("input", (event) => {
+      addMargin(side, (Number(event.target.value) || 0) / 72);
+      syncLayoutControls();
+    });
+  }
+  document.getElementById("inspector-orientation-portrait")?.addEventListener("change", () => updateLayout("orientation", "portrait"));
+  document.getElementById("inspector-orientation-landscape")?.addEventListener("change", () => updateLayout("orientation", "landscape"));
+}
+
+function injectTabs() {
+  if (document.querySelector(".ribbon-tabs")) return;
+  const formatting = document.querySelector(".formatting-toolbar");
+  if (!formatting) return;
+  const tabs = document.createElement("div");
+  tabs.className = "ribbon-tabs";
+  tabs.setAttribute("role", "tablist");
+  tabs.innerHTML =
+    RIBBON_TABS.map(
+      ([id, label], i) =>
+        `<button type="button" role="tab" data-ribbon-tab="${id}" class="${i === 1 ? "active" : ""}" aria-selected="${i === 1}">${label}</button>`,
+    ).join("") +
+    `<button type="button" role="tab" data-ribbon-tab="image" class="contextual-image" hidden aria-selected="false">Picture Format</button>
+     <button type="button" role="tab" data-ribbon-tab="table" class="contextual-table" hidden aria-selected="false">Table Design</button>
+     <button type="button" id="ribbon-collapse" title="Collapse or expand ribbon">▾</button><button type="button" id="ribbon-customize" title="Customize ribbon">⚙</button>`;
+  formatting.parentNode.insertBefore(tabs, formatting);
+  ribbon = tabs;
+  const panel = document.createElement("div");
+  panel.className = "expansion-panel";
+  panel.id = "expansion-panel";
+  formatting.parentNode.insertBefore(panel, formatting.nextSibling);
+  tabs.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-ribbon-tab]");
+    if (!button) return;
+    selectRibbonTab(button.dataset.ribbonTab);
+  });
+  document.getElementById("ribbon-collapse")?.addEventListener("click", () => {
+    document.body.classList.toggle("ribbon-collapsed");
+    localStorage.setItem(
+      "scribbler.ribbon.collapsed",
+      document.body.classList.contains("ribbon-collapsed") ? "1" : "0",
+    );
+  });
+  document
+    .getElementById("ribbon-customize")
+    ?.addEventListener("click", showRibbonCustomization);
+  if (localStorage.getItem("scribbler.ribbon.collapsed") === "1")
+    document.body.classList.add("ribbon-collapsed");
+}
+
+function renderContextualTabs(event) {
+  const eventTarget =
+    event?.target?.nodeType === 1 && editor()?.contains(event.target)
+      ? event.target
+      : null;
+  const selectedImage = Boolean(
+    eventTarget?.closest?.("img") ||
+    eventTarget?.matches?.("img") ||
+    eventTarget?.closest?.(".media-wrapper")?.querySelector?.("img") ||
+    document.querySelector("#page-content .media-wrapper.selected img,#page-content img.selected,#page-content .media-wrapper.selected .media[src]") ||
+    insertedContentNode()?.matches?.("img") ||
+    insertedContentNode()?.querySelector?.("img")
+  );
+  const selectedTable = Boolean(
+    eventTarget?.closest?.("table") ||
+    document.querySelector("#page-content table.selected,#page-content .media-wrapper.selected table") ||
+    currentBlock()?.closest?.("table") ||
+    insertedContentNode()?.closest?.("table")
+  );
+  const imageTab = document.querySelector(".contextual-image");
+  const tableTab = document.querySelector(".contextual-table");
+  if (imageTab) imageTab.hidden = !selectedImage;
+  if (tableTab) tableTab.hidden = !selectedTable;
+  const active = document.querySelector("[data-ribbon-tab].active")?.dataset.ribbonTab;
+  if (active === "image" && !selectedImage) selectRibbonTab("home");
+  if (active === "table" && !selectedTable) selectRibbonTab("home");
+}
+
+function selectRibbonTab(name) {
+  document.querySelectorAll("[data-ribbon-tab]").forEach((button) => {
+    const active = button.dataset.ribbonTab === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  });
+  document
+    .querySelectorAll(".expansion-panel [data-panel]")
+    .forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== name;
+    });
+  document.querySelectorAll("[data-panel]").forEach((panel) => {
+    if (panel.closest(".expansion-panel"))
+      panel.hidden = panel.dataset.panel !== name;
+  });
+  const home = name === "home";
+  document
+    .querySelector(".formatting-toolbar")
+    ?.classList.toggle(
+      "ribbon-home-hidden",
+      !home && !document.body.classList.contains("ribbon-show-all"),
+    );
+}
+function injectPanel(name, title, body, extraClass = "") {
+  const panel = document.createElement("section");
+  panel.dataset.panel = name;
+  panel.className = `expansion-section ${extraClass}`;
+  panel.hidden = name !== "home";
+  panel.innerHTML = `<h4>${title}</h4>${body}`;
+  document.getElementById("expansion-panel")?.append(panel);
+  return panel;
+}
+
+function injectFormattingControls() {
+  const formatting = document.querySelector(".formatting-toolbar");
+  if (!formatting) return;
+  // Extend the existing style menu without removing its current values.
+  const style = document.getElementById("text-style");
+  if (style) {
+    const extras = [
+      ["title", "Title"],
+      ["subtitle", "Subtitle"],
+      ["body", "Body"],
+      ["emphasis", "Emphasis"],
+      ["strong", "Strong"],
+      ["intense-quote", "Intense Quote"],
+      ["list-paragraph", "List Paragraph"],
+      ["h5", "Heading 5"],
+      ["h6", "Heading 6"],
+    ];
+    for (const [value, label] of extras) {
+      if (![...style.options].some((option) => option.value === value)) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        style.append(option);
+      }
+    }
+  }
+  const group = document.createElement("div");
+  group.className = "toolbar-group expansion-format-group";
+  group.innerHTML =
+    '<button class="toolbar-btn" id="format-painter" title="Format Painter" aria-pressed="false">Format Painter</button><button class="toolbar-btn" id="format-painter-lock" title="Sticky Format Painter">Keep</button><button class="toolbar-btn" id="copy-btn" title="Copy">Copy</button><button class="toolbar-btn" id="cut-btn" title="Cut">Cut</button><button class="toolbar-btn" id="paste-btn" title="Paste">Paste</button>';
+  formatting.append(group);
+  group.querySelectorAll("button").forEach((button) => button.addEventListener("mousedown", (event) => event.preventDefault()));
+  document.getElementById("format-painter")?.addEventListener("click", () => {
+    if (formatSource && formatPainterOnce) {
+      formatSource = null;
+      formatPainterOnce = false;
+    } else {
+      captureFormatting();
+      formatPainterOnce = false;
+    }
+    document
+      .getElementById("format-painter")
+      ?.setAttribute("aria-pressed", String(Boolean(formatSource)));
+  });
+  document
+    .getElementById("format-painter-lock")
+    ?.addEventListener("click", () => {
+      captureFormatting();
+      formatPainterOnce = true;
+      document
+        .getElementById("format-painter")
+        ?.setAttribute("aria-pressed", String(Boolean(formatSource)));
+    });
+  document
+    .getElementById("copy-btn")
+    ?.addEventListener("click", () => copySelection("copy"));
+  document.getElementById("cut-btn")?.addEventListener("click", () => {
+    copySelection("cut");
+    changed();
+  });
+  document
+    .getElementById("paste-btn")
+    ?.addEventListener("click", () => pasteClipboardMode("text-only"));
+  // Only paste automatically if a format-painter source is waiting.
+  document.addEventListener(
+    "mouseup",
+    (event) => {
+      if (event.target?.closest?.(".formatting-toolbar,.expansion-panel,.editor-topbar,.properties-inspector,.ribbon-tabs")) return;
+      if (formatSource && selectionInEditorNonEmpty()) {
+        applyCapturedFormatting();
+        document
+          .getElementById("format-painter")
+          ?.setAttribute("aria-pressed", String(Boolean(formatSource)));
+      }
+    },
+    true,
+  ); // capture phase checks destination before toolbar mousedown
+}
+
+function selectionInEditorNonEmpty() {
+  const sel = window.getSelection();
+  const target = editor();
+  return Boolean(
+    sel?.rangeCount && !sel.isCollapsed && target?.contains(sel.anchorNode),
+  );
+}
+
+function injectInsertPanel() {
+  injectPanel(
+    "insert",
+    "Insert",
+    `
+  <div class="expansion-grid"><label>Shape<select id="insert-shape">${SHAPES.map((shape) => `<option value="${shape}">${shape}</option>`).join("")}</select></label><label>Fill<input type="color" id="shape-fill" value="#38bdf8"></label><label>Stroke<input type="color" id="shape-stroke" value="#0f172a"></label><button type="button" id="insert-shape-btn">Insert shape</button></div>
+  <div class="expansion-grid"><label>Symbol<input id="symbol-search" placeholder="Search symbols"></label><div class="symbol-grid" id="symbol-grid"></div></div>
+  <div class="expansion-grid"><label>Equation (LaTeX subset)<textarea id="equation-latex" rows="3">x^2 + y^2 = z^2</textarea></label><label class="check"><input type="checkbox" id="equation-display" checked> Display equation</label><label class="check"><input type="checkbox" id="equation-numbered"> Numbered</label><button type="button" id="insert-equation">Insert equation</button><div id="equation-preview" class="equation-preview"></div></div>
+  <div class="expansion-grid"><label>Chart type<select id="chart-type"><option value="column">Column</option><option value="bar">Bar</option><option value="line">Line</option><option value="area">Area</option><option value="pie">Pie</option><option value="doughnut">Doughnut</option><option value="scatter">Scatter</option></select></label><label>Title<input id="chart-title" value="Chart"></label><label>Data (Label,Value per line)<textarea id="chart-data" rows="4">A,3\nB,7\nC,5</textarea></label><button type="button" id="insert-chart">Insert chart</button></div>
+  <div class="expansion-grid"><label>Page number<button type="button" id="insert-page-number">Page number</button></label><button type="button" id="insert-page-count">Page count</button><button type="button" id="insert-page-number-caption">Insert page number field</button><button type="button" id="insert-header">Insert header</button><button type="button" id="insert-footer">Insert footer</button></div>
+  <div class="expansion-grid"><label>Image alt text<input id="image-alt" placeholder="Describe image"></label><label>Image title<input id="image-title"></label><button type="button" id="apply-image-alt">Apply alt text</button><button type="button" id="image-decorative">Mark decorative</button><label>Caption<input id="image-caption" placeholder="Figure caption"></label><button type="button" id="insert-image-caption">Insert image caption</button><label>Wrapping<select id="object-wrapping"><option value="inline">In line with text</option><option value="left">Float left</option><option value="right">Float right</option><option value="center">Centered block</option><option value="full">Full width</option><option value="behind">Behind text</option><option value="front">In front of text</option><option value="square">Square wrapping</option><option value="tight">Tight wrapping</option></select></label><button type="button" id="apply-object-wrapping">Apply wrapping</button><button type="button" id="insert-figure-caption">Insert caption</button></div>
+  <div class="expansion-grid"><label>Word document<input type="file" id="word-import-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><label>Import mode<select id="word-import-mode"><option value="insert">Insert at cursor</option><option value="replace">Replace current chapter</option></select></label><button type="button" id="word-import">Import DOCX</button></div>
+  <div class="expansion-grid"><label>Paste special<select id="paste-special-mode"><option value="keep-source">Keep source formatting</option><option value="merge-formatting">Merge formatting</option><option value="match-destination">Match destination</option><option value="text-only">Keep text only</option></select></label><button type="button" id="paste-special">Paste special</button></div>`,
+  );
+  wireInsertPanel();
+}
+function renderSymbols(filter = "") {
+  const host = document.getElementById("symbol-grid");
+  if (!host) return;
+  const q = filter.toLowerCase();
+  host.innerHTML = SYMBOLS.filter(
+    (symbol) => !q || symbol.toLowerCase().includes(q),
+  )
+    .map(
+      (symbol) =>
+        `<button type="button" class="symbol-btn" data-symbol="${escapeHtml(symbol)}">${escapeHtml(symbol)}</button>`,
+    )
+    .join("");
+  host
+    .querySelectorAll("[data-symbol]")
+    .forEach((button) =>
+      button.addEventListener("click", () =>
+        insertSymbol(button.dataset.symbol),
+      ),
+    );
+}
+function wireInsertPanel() {
+  renderSymbols();
+  document
+    .getElementById("symbol-search")
+    ?.addEventListener("input", (e) => renderSymbols(e.target.value));
+  document
+    .getElementById("insert-shape-btn")
+    ?.addEventListener("click", () =>
+      insertShape(
+        document.getElementById("insert-shape")?.value || "rect",
+        document.getElementById("shape-fill")?.value || "#38bdf8",
+        document.getElementById("shape-stroke")?.value || "#0f172a",
+      ),
+    );
+  document
+    .getElementById("insert-equation")
+    ?.addEventListener("click", () =>
+      insertEquation(
+        document.getElementById("equation-latex")?.value || "",
+        document.getElementById("equation-display")?.checked ?? true,
+        document.getElementById("equation-numbered")?.checked ?? false,
+      ),
+    );
+  document.getElementById("equation-latex")?.addEventListener("input", (e) => {
+    const preview = document.getElementById("equation-preview");
+    if (preview) preview.innerHTML = renderLatex(e.target.value);
+  });
+  document
+    .getElementById("insert-chart")
+    ?.addEventListener("click", () =>
+      insertChart(
+        document.getElementById("chart-type")?.value || "column",
+        document.getElementById("chart-data")?.value || "",
+        document.getElementById("chart-title")?.value || "Chart",
+      ),
+    );
+  document
+    .getElementById("insert-page-number")
+    ?.addEventListener("click", () =>
+      insertAtCursor(
+        '<span class="page-number-field" data-page-number="current">1</span>',
+      ),
+    );
+  document
+    .getElementById("insert-page-count")
+    ?.addEventListener("click", () =>
+      insertAtCursor(
+        '<span class="page-count-field" data-page-count="pages">1</span>',
+      ),
+    );
+  document
+    .getElementById("insert-page-number-caption")
+    ?.addEventListener("click", () =>
+      insertAtCursor(
+        '<span class="page-number-field" data-page-number="current">1</span>',
+      ),
+    );
+  document.getElementById("insert-header")?.addEventListener("click", () => {
+    document.querySelector('.inspector-tab[data-tab="page"]')?.click();
+    document.getElementById("header-text")?.focus();
+  });
+  document.getElementById("insert-footer")?.addEventListener("click", () => {
+    document.querySelector('.inspector-tab[data-tab="page"]')?.click();
+    document.getElementById("footer-text")?.focus();
+  });
+  document
+    .getElementById("apply-image-alt")
+    ?.addEventListener("click", applyImageMetadata);
+  document.getElementById("image-decorative")?.addEventListener("click", () => {
+    const img = findSelectedImage();
+    if (img) {
+      img.alt = "";
+      img.dataset.decorative = "true";
+      img.setAttribute("aria-hidden", "true");
+      changed();
+    }
+  });
+  document
+    .getElementById("insert-image-caption")
+    ?.addEventListener("click", () =>
+      insertCaption(
+        "figure",
+        document.getElementById("image-caption")?.value || "Caption",
+      ),
+    );
+  document
+    .getElementById("insert-figure-caption")
+    ?.addEventListener("click", () =>
+      insertCaption(
+        "figure",
+        document.getElementById("image-caption")?.value || "Caption",
+      ),
+    );
+  document
+    .getElementById("apply-object-wrapping")
+    ?.addEventListener("click", () =>
+      applyObjectWrapping(
+        document.getElementById("object-wrapping")?.value || "inline",
+      ),
+    );
+  document.getElementById("paste-special")?.addEventListener("click", () => {
+    const mode =
+      document.getElementById("paste-special-mode")?.value || "text-only";
+    pasteClipboardMode(
+      mode === "keep-source"
+        ? "keep-source"
+        : mode === "merge-formatting"
+          ? "merge-formatting"
+          : mode === "match-destination"
+            ? "match-destination"
+            : "text-only",
+    );
+  });
+  document.getElementById("word-import")?.addEventListener("click", importDocx);
+}
+
+function findSelectedImage() {
+  return (
+    document.querySelector("#page-content .media-wrapper.selected img") ||
+    document.querySelector("#page-content img.selected") ||
+    [...(editor()?.querySelectorAll("img") || [])].at(-1) ||
+    null
+  );
+}
+function applyImageMetadata() {
+  const img = findSelectedImage();
+  if (!img) {
+    toast("Select an image first.", "warning");
+    return;
+  }
+  const alt = document.getElementById("image-alt")?.value.trim();
+  const title = document.getElementById("image-title")?.value.trim();
+  if (alt != null) {
+    img.alt = alt;
+    img.dataset.decorative = "false";
+    img.removeAttribute("aria-hidden");
+  }
+  if (title != null) img.title = title;
+  changed();
+}
+function applyObjectWrapping(mode = "inline") {
+  const node =
+    insertedContentNode() ||
+    findSelectedImage()?.closest?.(".media-wrapper") ||
+    findSelectedImage();
+  if (!node) return;
+  node.classList.remove(
+    "wrap-left",
+    "wrap-right",
+    "wrap-center",
+    "wrap-full",
+    "wrap-behind",
+    "wrap-front",
+    "wrap-square",
+    "wrap-tight",
+    "wrapping-left",
+    "wrapping-right",
+    "wrapping-center",
+    "wrapping-full",
+    "wrapping-behind",
+    "wrapping-front",
+    "wrapping-square",
+    "wrapping-tight",
+  );
+  if (mode !== "inline") node.classList.add(`wrap-${mode}`);
+  node.dataset.wrapping = mode;
+  changed();
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) {
+      resolve();
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Could not load DOCX importer."));
+    document.head.append(script);
+  });
+}
+async function importDocx() {
+  const input = document.getElementById("word-import-file");
+  const file = input?.files?.[0];
+  if (!file) {
+    toast("Choose a DOCX file.", "warning");
+    return;
+  }
+  try {
+    if (!window.mammoth) {
+      const src = new URL(
+        "../../vendor/mammoth.browser.min.js",
+        import.meta.url,
+      ).href;
+      await loadScript(src);
+    }
+    const arrayBuffer = await file.arrayBuffer();
+    const result = await window.mammoth.convertToHtml(
+      { arrayBuffer },
+      {
+        convertImage: window.mammoth.images.dataUri,
+        styleMap: [
+          "p[style-name='Title'] => h1:fresh",
+          "p[style-name='Subtitle'] => h2:fresh",
+          "p[style-name='Caption'] => p.caption:fresh",
+        ],
+      },
+    );
+    let html = result.value || "";
+    if (document.getElementById("word-import-mode")?.value === "replace") {
+      const target = editor();
+      if (target) {
+        target.innerHTML = html;
+        changed();
+      }
+    } else insertAtCursor(html);
+    if (result.messages?.length)
+      console.info("DOCX import notes:", result.messages);
+    toast("Word document imported.", "success");
+    if (input) input.value = "";
+  } catch (err) {
+    toast(err.message || "Could not import DOCX", "error");
+  }
+}
+
+function injectDesignPanel() {
+  injectPanel(
+    "design",
+    "Design",
+    `
+  <label>Document theme<select id="document-theme">${THEMES.map((theme) => `<option value="${theme.id}">${theme.name}</option>`).join("")}</select></label><div id="theme-list" class="theme-list"></div>
+  <div class="expansion-grid"><label>Page color<input type="color" id="page-color" value="#ffffff"></label><label>Accent color<input type="color" id="document-accent-color" value="#2563eb"></label><button type="button" id="apply-accent-color">Apply accent</button></div>
+  <div class="expansion-grid"><label>Watermark text<input id="watermark-text"></label><label>Watermark image URL<input id="watermark-image" type="url"></label><label>Opacity<input id="watermark-opacity" type="range" min="0" max="1" step="0.05"></label><label>Angle<input id="watermark-angle" type="number" min="-180" max="180"></label></div>
+  <div class="expansion-grid"><label class="check"><input type="checkbox" id="page-border"> Page border</label><label>Border color<input type="color" id="page-border-color" value="#111827"></label><label>Border width<input type="number" id="page-border-width" min="0.5" max="12" step="0.5"></label></div>
+  <button type="button" id="create-theme">Create custom theme</button><button type="button" id="delete-theme">Delete selected custom theme</button><button type="button" id="reset-theme">Reset document theme</button>
+  <h4>Named Styles</h4><label>Style name<input id="named-style-name"></label><button type="button" id="create-named-style">Create from current</button><select id="named-style-select"></select><div class="view-buttons"><button type="button" id="apply-named-style">Apply</button><button type="button" id="modify-named-style">Modify</button><button type="button" id="reset-named-style">Reset</button><button type="button" id="delete-named-style">Delete</button></div><div id="named-style-list"></div>
+  <h4>Paragraph Spacing & Indentation</h4><div class="margin-grid"><label>Space before<input id="space-before" type="number" min="0" value="0"></label><label>Space after<input id="space-after" type="number" min="0" value="0"></label><label>Left indent<input id="left-indent" type="number" min="0" value="0"></label><label>Right indent<input id="right-indent" type="number" min="0" value="0"></label><label>First-line indent<input id="first-line-indent" type="number" value="0"></label><label>Line height<input id="paragraph-line-height" type="number" min="0.8" max="3" step="0.05" value="1.8"></label></div><label class="check"><input type="checkbox" id="hanging-indent"> Hanging indent</label><button type="button" id="apply-paragraph-spacing">Apply paragraph spacing</button><label>Line spacing<select id="line-spacing-preset"><option value="single">Single</option><option value="1.15">1.15</option><option value="1.5">1.5</option><option value="double">Double</option></select></label><button type="button" id="apply-line-spacing">Apply line spacing</button>`,
+  );
+  wireDesignPanel();
+}
+function wireDesignPanel() {
+  document
+    .getElementById("document-theme")
+    ?.addEventListener("change", (e) => updateLayout("theme", e.target.value));
+  document
+    .getElementById("page-color")
+    ?.addEventListener("input", (e) =>
+      updateLayout("pageColor", e.target.value),
+    );
+  document
+    .getElementById("document-accent-color")
+    ?.addEventListener("input", (e) => {
+      let theme = (currentLayout.customThemes || []).find(
+        (item) => item.id === currentLayout.theme,
+      );
+      if (theme) {
+        theme.accent = e.target.value;
+      } else {
+        const base =
+          THEMES.find((item) => item.id === currentLayout.theme) || THEMES[0];
+        const custom = {
+          ...base,
+          id: uniqueId("theme"),
+          name: `${base.name} custom`,
+          accent: e.target.value,
+        };
+        currentLayout.customThemes.push(custom);
+        currentLayout.theme = custom.id;
+        document
+          .getElementById("document-theme")
+          ?.append(
+            Object.assign(document.createElement("option"), {
+              value: custom.id,
+              textContent: custom.name,
+            }),
+          );
+        document.getElementById("document-theme").value = custom.id;
+      }
+      applyLayout();
+      persistLayout();
+    });
+  document
+    .getElementById("apply-accent-color")
+    ?.addEventListener("click", () =>
+      document
+        .getElementById("document-accent-color")
+        ?.dispatchEvent(new Event("input", { bubbles: true })),
+    );
+  document
+    .getElementById("watermark-text")
+    ?.addEventListener("input", (e) =>
+      updateLayout("watermarkText", e.target.value),
+    );
+  document
+    .getElementById("watermark-image")
+    ?.addEventListener("input", (e) =>
+      updateLayout("watermarkImage", e.target.value),
+    );
+  document
+    .getElementById("watermark-opacity")
+    ?.addEventListener("input", (e) =>
+      updateLayout("watermarkOpacity", Number(e.target.value) || 0),
+    );
+  document
+    .getElementById("watermark-angle")
+    ?.addEventListener("input", (e) =>
+      updateLayout("watermarkAngle", Number(e.target.value) || 0),
+    );
+  document
+    .getElementById("page-border")
+    ?.addEventListener("change", (e) =>
+      updateLayout("pageBorder", e.target.checked),
+    );
+  document
+    .getElementById("page-border-color")
+    ?.addEventListener("input", (e) =>
+      updateLayout("pageBorderColor", e.target.value),
+    );
+  document
+    .getElementById("page-border-width")
+    ?.addEventListener("input", (e) =>
+      updateLayout("pageBorderWidth", Number(e.target.value) || 1),
+    );
+  document.getElementById("create-theme")?.addEventListener("click", () => {
+    const name = window.prompt("Custom theme name:", "My theme");
+    if (!name) return;
+    const base =
+      THEMES.find((item) => item.id === currentLayout.theme) || THEMES[0];
+    const custom = { ...base, id: uniqueId("theme"), name: name.slice(0, 120) };
+    currentLayout.customThemes.push(custom);
+    currentLayout.theme = custom.id;
+    applyLayout();
+    persistLayout();
+    syncLayoutControls();
+  });
+  document.getElementById("delete-theme")?.addEventListener("click", () => {
+    currentLayout.customThemes = (currentLayout.customThemes || []).filter(
+      (item) => item.id !== currentLayout.theme,
+    );
+    currentLayout.theme = "simple";
+    applyLayout();
+    persistLayout();
+    syncLayoutControls();
+  });
+  document.getElementById("theme-list")?.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-theme-id]");
+    if (button) updateLayout("theme", button.dataset.themeId);
+  });
+  document.getElementById("reset-theme")?.addEventListener("click", () => {
+    currentLayout.theme = "simple";
+    applyLayout();
+    persistLayout();
+    syncLayoutControls();
+  });
+  document.getElementById("create-named-style")?.addEventListener("click", () => {
+    createNamedStyle(document.getElementById("named-style-name")?.value.trim() || "Custom style");
+  });
+  document.getElementById("apply-named-style")?.addEventListener("click", () => {
+    applyNamedStyle(document.getElementById("named-style-select")?.value);
+  });
+  document.getElementById("modify-named-style")?.addEventListener("click", () => {
+    modifyNamedStyle(document.getElementById("named-style-select")?.value);
+  });
+  document.getElementById("reset-named-style")?.addEventListener("click", () => {
+    resetNamedStyle(document.getElementById("named-style-select")?.value);
+  });
+  document.getElementById("delete-named-style")?.addEventListener("click", () => {
+    deleteNamedStyle(document.getElementById("named-style-select")?.value);
+  });
+  document.getElementById("named-style-list")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-style-action]");
+    if (button?.dataset.styleAction === "apply") applyNamedStyle(button.dataset.id);
+  });
+  document.getElementById("apply-paragraph-spacing")?.addEventListener("click", applyParagraphSpacing);
+  document.getElementById("apply-line-spacing")?.addEventListener("click", () => {
+    applyLineSpacing(document.getElementById("line-spacing-preset")?.value || "single");
+  });
+}
+
+function injectLayoutPanel() {
+  injectPanel(
+    "layout",
+    "Layout",
+    `
+  <label>Page size<select id="page-size">${Object.entries(PAGE_SIZES)
+    .map(([value, size]) => `<option value="${value}">${size.name}</option>`)
+    .join(
+      "",
+    )}</select></label><div id="custom-page-size" class="expansion-grid"><label>Width (in)<input id="page-custom-width" type="number" min="1" max="50" step="0.1"></label><label>Height (in)<input id="page-custom-height" type="number" min="1" max="50" step="0.1"></label></div>
+  <label>Orientation<select id="page-orientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+  <fieldset><legend>Margins (inches)</legend><div class="margin-grid"><label>Top<input id="margin-top" type="number" min="0" max="5" step="0.05"></label><label>Right<input id="margin-right" type="number" min="0" max="5" step="0.05"></label><label>Bottom<input id="margin-bottom" type="number" min="0" max="5" step="0.05"></label><label>Left<input id="margin-left" type="number" min="0" max="5" step="0.05"></label></div></fieldset>
+  <div class="expansion-grid"><button type="button" data-break="page">Page break</button><button type="button" data-break="next-page">Section: next page</button><button type="button" data-break="continuous">Section: continuous</button><button type="button" data-break="odd-page">Section: odd page</button><button type="button" data-break="even-page">Section: even page</button><button type="button" id="insert-section">Insert section</button></div>
+  <div class="expansion-grid"><label>Header<textarea id="header-text" rows="2" placeholder="{title} {author} {date}"></textarea></label><label>Footer<textarea id="footer-text" rows="2"></textarea></label><label>Page numbering<select id="page-number"><option value="none">None</option><option value="page">Page number</option><option value="page-of-pages">Page X of Y</option><option value="page-right">Page number right</option><option value="page-left">Page number left</option><option value="page-center">Page number center</option></select></label><label>Start at<input id="page-number-start" type="number" min="1"></label><label>Number format<select id="page-number-format"><option value="decimal">1, 2, 3</option><option value="lower-roman">i, ii, iii</option><option value="upper-roman">I, II, III</option><option value="lower-alpha">a, b, c</option><option value="upper-alpha">A, B, C</option></select></label></div>
+  <p class="inspector-hint">Use {title}, {author}, {date}, {page}, and {pages} in headers/footers. Page numbering support varies by browser print engine.</p>`,
+  );
+  wireLayoutPanel();
+}
+function wireLayoutPanel() {
+  document.getElementById("page-size")?.addEventListener("change", (e) => {
+    updateLayout("pageSize", e.target.value);
+    syncLayoutControls();
+  });
+  document
+    .getElementById("page-custom-width")
+    ?.addEventListener("input", (e) =>
+      updateLayout("customWidth", Number(e.target.value) || 1),
+    );
+  document
+    .getElementById("page-custom-height")
+    ?.addEventListener("input", (e) =>
+      updateLayout("customHeight", Number(e.target.value) || 1),
+    );
+  document
+    .getElementById("page-orientation")
+    ?.addEventListener("change", (e) =>
+      updateLayout("orientation", e.target.value),
+    );
+  ["top", "right", "bottom", "left"].forEach((side) =>
+    document
+      .getElementById(`margin-${side}`)
+      ?.addEventListener("input", (e) => addMargin(side, e.target.value)),
+  );
+  document
+    .querySelectorAll("[data-break]")
+    .forEach((button) =>
+      button.addEventListener("click", () => insertBreak(button.dataset.break)),
+    );
+  document
+    .getElementById("insert-section")
+    ?.addEventListener("click", insertSection);
+  document
+    .getElementById("header-text")
+    ?.addEventListener("input", (e) => updateLayout("header", e.target.value));
+  document
+    .getElementById("footer-text")
+    ?.addEventListener("input", (e) => updateLayout("footer", e.target.value));
+  document
+    .getElementById("page-number")
+    ?.addEventListener("change", (e) =>
+      updateLayout("pageNumber", e.target.value),
+    );
+  document
+    .getElementById("page-number-start")
+    ?.addEventListener("input", (e) =>
+      updateLayout("pageNumberStart", Number(e.target.value) || 1),
+    );
+  document
+    .getElementById("page-number-format")
+    ?.addEventListener("change", (e) =>
+      updateLayout("pageNumberFormat", e.target.value),
+    );
+}
+
+function injectReferencesPanel() {
+  injectPanel(
+    "references",
+    "References",
+    `
+  <div class="reference-buttons"><button type="button" id="insert-toc">Table of Contents</button><button type="button" id="refresh-toc">Update Contents</button><button type="button" id="insert-footnote">Footnote</button><button type="button" id="insert-endnote">Endnote</button><button type="button" id="insert-caption-figure">Figure Caption</button><button type="button" id="insert-caption-table">Table Caption</button><button type="button" id="insert-caption-equation">Equation Caption</button><button type="button" id="insert-table-of-figures">Table of Figures</button><button type="button" id="insert-table-of-tables">Table of Tables</button><button type="button" id="insert-table-of-equations">Table of Equations</button></div>
+  <label>Note text<textarea id="note-text" rows="2"></textarea></label><label>Caption text<input id="caption-text" placeholder="Caption"></label>
+  <h4>Bookmarks & Cross References</h4><label>Bookmark name<input id="bookmark-name"></label><button type="button" id="insert-bookmark">Insert bookmark</button><label>Reference target<select id="cross-ref-target"></select></label><label>Displayed text<input id="cross-ref-label"></label><button type="button" id="insert-cross-ref">Insert cross-reference</button><button type="button" id="refresh-cross-refs">Refresh references</button>
+  <h4>Citations & Bibliography</h4><label>Style<select id="citation-style">${CITATION_STYLES.map((style) => `<option value="${style}">${style.toUpperCase()}</option>`).join("")}</select></label><button type="button" id="insert-bibliography">Bibliography</button><button type="button" id="insert-citation">Cite selected</button><div id="reference-list"></div>
+  <div class="expansion-grid"><label>Type<select id="reference-type"><option value="book">Book</option><option value="article">Article</option><option value="website">Website</option><option value="report">Report</option><option value="chapter">Chapter</option><option value="other">Other</option></select></label><label>Title<input id="reference-title"></label><label>Authors (comma or semicolon separated)<input id="reference-authors"></label><label>Year<input id="reference-year" type="number"></label><label>Publisher<input id="reference-publisher"></label><button type="button" id="add-reference">Add reference</button><button type="button" id="refresh-references">Refresh</button></div>
+  <h4>Index</h4><label>Index term<input id="index-term"></label><button type="button" id="insert-index-entry">Mark entry</button><button type="button" id="insert-index">Insert index</button>`,
+  );
+  wireReferencesPanel();
+}
+function refreshCrossReferenceTargets() {
+  const select = document.getElementById("cross-ref-target");
+  if (!select) return;
+  const targets = crossReferenceTargets();
+  select.innerHTML = targets
+    .map(
+      (target) =>
+        `<option value="${escapeHtml(target.id)}">${escapeHtml(target.type)}: ${escapeHtml(target.label)}</option>`,
+    )
+    .join("");
+}
+function wireReferencesPanel() {
+  document.getElementById("insert-toc")?.addEventListener("click", insertToc);
+  document.getElementById("refresh-toc")?.addEventListener("click", () => {
+    refreshToc();
+    changed();
+  });
+  document
+    .getElementById("insert-footnote")
+    ?.addEventListener("click", () =>
+      insertNote("footnote", document.getElementById("note-text")?.value || ""),
+    );
+  document
+    .getElementById("insert-endnote")
+    ?.addEventListener("click", () =>
+      insertNote("endnote", document.getElementById("note-text")?.value || ""),
+    );
+  document
+    .getElementById("insert-caption-figure")
+    ?.addEventListener("click", () =>
+      insertCaption(
+        "figure",
+        document.getElementById("caption-text")?.value || "Caption",
+      ),
+    );
+  document
+    .getElementById("insert-caption-table")
+    ?.addEventListener("click", () =>
+      insertCaption(
+        "table",
+        document.getElementById("caption-text")?.value || "Caption",
+      ),
+    );
+  document
+    .getElementById("insert-caption-equation")
+    ?.addEventListener("click", () =>
+      insertCaption(
+        "equation",
+        document.getElementById("caption-text")?.value || "Caption",
+      ),
+    );
+  document
+    .getElementById("insert-table-of-figures")
+    ?.addEventListener("click", () => insertTableOfFigures("figure"));
+  document
+    .getElementById("insert-table-of-tables")
+    ?.addEventListener("click", () => insertTableOfFigures("table"));
+  document
+    .getElementById("insert-table-of-equations")
+    ?.addEventListener("click", () => insertTableOfFigures("equation"));
+  document
+    .getElementById("insert-bookmark")
+    ?.addEventListener("click", () =>
+      insertBookmark(document.getElementById("bookmark-name")?.value || ""),
+    );
+  document
+    .getElementById("insert-cross-ref")
+    ?.addEventListener("click", () =>
+      insertCrossReference(
+        document.getElementById("cross-ref-target")?.value,
+        document.getElementById("cross-ref-label")?.value || "",
+      ),
+    );
+  document
+    .getElementById("refresh-cross-refs")
+    ?.addEventListener("click", () => {
+      refreshCaptions();
+      refreshNotes("footnote");
+      refreshNotes("endnote");
+      refreshToc();
+      changed();
+    });
+  document
+    .getElementById("insert-citation")
+    ?.addEventListener("click", () =>
+      insertCitation(
+        document.getElementById("cross-ref-target")?.value || references[0]?.id,
+      ),
+    );
+  document
+    .getElementById("insert-bibliography")
+    ?.addEventListener("click", insertBibliography);
+  document
+    .getElementById("add-reference")
+    ?.addEventListener("click", addReference);
+  document
+    .getElementById("refresh-references")
+    ?.addEventListener("click", loadReferences);
+  document.getElementById("citation-style")?.addEventListener("change", (e) => {
+    if (references[0]) {
+      /* style used when inserting generated bibliography */
+    }
+    void e;
+  });
+  document.getElementById("reference-list")?.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-ref-action]");
+    if (!button) return;
+    if (button.dataset.refAction === "insert")
+      insertCitation(button.dataset.id);
+    else if (button.dataset.refAction === "delete")
+      deleteReference(button.dataset.id);
+  });
+  document
+    .getElementById("insert-index-entry")
+    ?.addEventListener("click", () =>
+      insertIndexEntry(
+        document.getElementById("index-term")?.value || "Index term",
+      ),
+    );
+  document
+    .getElementById("insert-index")
+    ?.addEventListener("click", insertIndex);
+}
+
+function injectReviewPanel() {
+  injectPanel(
+    "review",
+    "Review",
+    `
+  <label class="check"><input type="checkbox" id="track-changes-toggle"> Track Changes</label><div class="review-stats"><span>Word count: <strong id="review-word-count">0</strong></span></div><label>Scope<select id="word-count-scope"><option value="chapter">Current chapter</option><option value="selection">Selection</option><option value="book">Entire book</option></select></label><button type="button" id="update-word-count">Update word count</button>
+  <h4>Comments</h4><label>Comment<textarea id="comment-input" rows="3"></textarea></label><button type="button" id="add-comment">Add comment</button><label class="check"><input type="checkbox" id="comments-show-resolved"> Show resolved</label><div id="comment-list"></div>
+  <h4>Tracked Changes</h4><div class="review-filter"><button type="button" id="accept-change">Accept current</button><button type="button" id="reject-change">Reject current</button><button type="button" id="accept-all-changes">Accept all</button><button type="button" id="reject-all-changes">Reject all</button></div><div id="review-change-list"></div>
+  <h4>Version History</h4><label>Label<input id="version-label"></label><button type="button" id="save-version">Save version</button><button type="button" id="refresh-versions">Refresh</button><div id="version-list"></div>
+  <h4>Accessibility Check</h4><button type="button" id="run-accessibility">Run checks</button><div id="accessibility-results"></div>`,
+  );
+  wireReviewPanel();
+}
+function currentChange() {
+  const sel = window.getSelection();
+  let node = sel?.anchorNode;
+  if (node?.nodeType === 3) node = node.parentElement;
+  return (
+    node?.closest?.("[data-change]") ||
+    editor()?.querySelector("[data-change]") ||
+    null
+  );
+}
+function wireReviewPanel() {
+  document
+    .getElementById("track-changes-toggle")
+    ?.addEventListener("change", (e) => {
+      trackChanges = e.target.checked;
+      document.body.classList.toggle("track-changes", trackChanges);
+    });
+  document
+    .getElementById("update-word-count")
+    ?.addEventListener("click", () =>
+      wordCount(
+        document.getElementById("word-count-scope")?.value || "chapter",
+      ),
+    );
+  document.getElementById("add-comment")?.addEventListener("click", addComment);
+  document
+    .getElementById("comments-show-resolved")
+    ?.addEventListener("change", renderComments);
+  document.getElementById("comment-list")?.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-comment-action]");
+    if (!button) return;
+    const id = button.dataset.id;
+    const action = button.dataset.commentAction;
+    if (action === "reply") {
+      const input = button.parentElement?.querySelector(".comment-reply-input");
+      replyComment(id, input?.value || "");
+    } else if (action === "resolve") {
+      const comment = comments.find((item) => item.id === id);
+      updateComment(id, {
+        status: comment?.status === "resolved" ? "open" : "resolved",
+      });
+    } else if (action === "edit") {
+      const comment = comments.find((item) => item.id === id);
+      const content = window.prompt("Edit comment:", comment?.content || "");
+      if (content?.trim()) updateComment(id, { content: content.trim() });
+    } else if (action === "delete") {
+      if (window.confirm("Delete this comment?")) deleteComment(id);
+    } else if (action === "goto") {
+      editor()
+        ?.querySelector(`[data-comment-id="${id}"]`)
+        ?.scrollIntoView({ block: "center" });
+    }
+  });
+  document
+    .getElementById("accept-change")
+    ?.addEventListener("click", () => acceptChange(currentChange(), "accept"));
+  document
+    .getElementById("reject-change")
+    ?.addEventListener("click", () => acceptChange(currentChange(), "reject"));
+  document
+    .getElementById("accept-all-changes")
+    ?.addEventListener("click", () => acceptAllChanges("accept"));
+  document
+    .getElementById("reject-all-changes")
+    ?.addEventListener("click", () => acceptAllChanges("reject"));
+  document
+    .getElementById("review-change-list")
+    ?.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-change-action]");
+      if (!button) return;
+      const node = editor()?.querySelector(
+        `[data-change-id="${button.dataset.id}"]`,
+      );
+      acceptChange(node, button.dataset.changeAction);
+    });
+  document
+    .getElementById("save-version")
+    ?.addEventListener("click", () =>
+      createVersion(document.getElementById("version-label")?.value || ""),
+    );
+  document
+    .getElementById("refresh-versions")
+    ?.addEventListener("click", renderVersionHistory);
+  document
+    .getElementById("run-accessibility")
+    ?.addEventListener("click", renderAccessibility);
+  renderVersionHistory();
+}
+
+function injectViewPanel() {
+  injectPanel(
+    "view",
+    "View",
+    `
+  <div class="view-buttons"><button type="button" id="view-print-layout" class="active">Print Layout</button><button type="button" id="view-read-mode">Read Mode</button><button type="button" id="view-web-layout">Web Layout</button><button type="button" id="view-draft">Draft</button><button type="button" id="view-outline">Outline</button><button type="button" id="view-navigation">Navigation Pane</button><button type="button" id="view-ruler">Ruler</button><button type="button" id="view-split">Split</button><button type="button" id="view-new-window">New Window</button></div>
+  <label>Zoom<input type="range" id="zoom-range" min="50" max="200" step="10" value="100"><output id="zoom-output">100%</output></label><div class="view-buttons"><button type="button" id="zoom-out">−</button><button type="button" id="zoom-in">+</button><button type="button" id="zoom-100">100%</button><button type="button" id="zoom-page-width">Page width</button><button type="button" id="zoom-one-page">One page</button><button type="button" id="zoom-two-pages">Two pages</button></div><div id="document-navigation" class="document-navigation" hidden></div>`,
+  );
+  wireViewPanel();
+}
+let zoomLevel = 100;
+function setZoom(value) {
+  zoomLevel = Math.max(50, Math.min(300, Number(value) || 100));
+  const page = document.querySelector(".page-canvas");
+  if (page) page.style.transform = `scale(${zoomLevel / 100})`;
+  page?.style.setProperty("transform-origin", "top center");
+  setField("zoom-range", zoomLevel);
+  const output = document.getElementById("zoom-output");
+  if (output) output.textContent = `${zoomLevel}%`;
+}
+function renderDocumentNavigation() {
+  const host = document.getElementById("document-navigation");
+  if (!host) return;
+  const target = editor();
+  const headings = [...(target?.querySelectorAll("h1,h2,h3,h4,h5,h6") || [])];
+  host.innerHTML =
+    headings
+      .map(
+        (heading) =>
+          `<button type="button" class="nav-heading level-${heading.tagName[1]}" data-nav-heading="${escapeHtml(heading.id)}">${escapeHtml(heading.textContent)}</button>`,
+      )
+      .join("") || "<p>No headings.</p>";
+}
+function setViewMode(mode) {
+  const page = document.querySelector(".page-canvas");
+  document.body.classList.remove(
+    "view-print-layout",
+    "view-read-mode",
+    "view-web-layout",
+    "view-draft",
+    "view-outline",
+    "view-split",
+  );
+  document.body.classList.add(`view-${mode}`);
+  document
+    .querySelectorAll(".view-buttons button")
+    .forEach((button) => button.classList.remove("active"));
+  document.getElementById(`view-${mode}`)?.classList.add("active");
+  if (mode === "outline") renderDocumentNavigation();
+  if (mode === "navigation") renderDocumentNavigation();
+}
+function wireViewPanel() {
+  document
+    .getElementById("view-print-layout")
+    ?.addEventListener("click", () => setViewMode("print-layout"));
+  document
+    .getElementById("view-read-mode")
+    ?.addEventListener("click", () => setViewMode("read-mode"));
+  document
+    .getElementById("view-web-layout")
+    ?.addEventListener("click", () => setViewMode("web-layout"));
+  document
+    .getElementById("view-draft")
+    ?.addEventListener("click", () => setViewMode("draft"));
+  document
+    .getElementById("view-outline")
+    ?.addEventListener("click", () => setViewMode("outline"));
+  document.getElementById("view-navigation")?.addEventListener("click", () => {
+    document.getElementById("document-navigation")?.removeAttribute("hidden");
+    renderDocumentNavigation();
+    document.getElementById("view-navigation")?.classList.add("active");
+  });
+  document
+    .getElementById("document-navigation")
+    ?.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-nav-heading]");
+      if (!button) return;
+      if (!button.dataset.navHeading) {
+        renderDocumentNavigation();
+        return;
+      }
+      editor()
+        ?.querySelector(`#${CSS.escape(button.dataset.navHeading)}`)
+        ?.scrollIntoView({ block: "center" });
+    });
+  document.getElementById("view-ruler")?.addEventListener("click", () => {
+    document.body.classList.toggle("view-ruler");
+    document
+      .getElementById("view-ruler")
+      ?.classList.toggle(
+        "active",
+        document.body.classList.contains("view-ruler"),
+      );
+  });
+  document
+    .getElementById("view-split")
+    ?.addEventListener("click", () => setViewMode("split"));
+  document
+    .getElementById("view-new-window")
+    ?.addEventListener("click", () =>
+      window.open(location.href, "_blank", "noopener"),
+    );
+  document
+    .getElementById("zoom-range")
+    ?.addEventListener("input", (e) => setZoom(e.target.value));
+  document
+    .getElementById("zoom-out")
+    ?.addEventListener("click", () => setZoom(zoomLevel - 10));
+  document
+    .getElementById("zoom-in")
+    ?.addEventListener("click", () => setZoom(zoomLevel + 10));
+  document
+    .getElementById("zoom-100")
+    ?.addEventListener("click", () => setZoom(100));
+  document
+    .getElementById("zoom-page-width")
+    ?.addEventListener("click", () => setZoom(100));
+  document
+    .getElementById("zoom-one-page")
+    ?.addEventListener("click", () => setZoom(75));
+  document
+    .getElementById("zoom-two-pages")
+    ?.addEventListener("click", () => setZoom(50));
+}
+
+function injectFilePanel() {
+  injectPanel(
+    "file",
+    "File",
+    `
+  <div class="file-buttons"><button type="button" id="file-new">New Book</button><button type="button" id="file-open">Open</button><button type="button" id="file-save">Save</button><button type="button" id="file-save-as">Save As</button><button type="button" id="file-print">Print</button><button type="button" id="file-export">Export</button><button type="button" id="file-options">Options</button></div><p class="inspector-hint">Save As creates a snapshot version; project copying is available from the dashboard.</p>`,
+  );
+  document
+    .getElementById("file-new")
+    ?.addEventListener("click", () =>
+      document.getElementById("editor-new-book-btn")?.click(),
+    );
+  document.getElementById("file-open")?.addEventListener("click", () => {
+    location.href = "dashboard.html#my-books";
+  });
+  document
+    .getElementById("file-save")
+    ?.addEventListener("click", () =>
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "s",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+  document
+    .getElementById("file-save-as")
+    ?.addEventListener("click", () => createVersion("Save As snapshot"));
+  document
+    .getElementById("file-print")
+    ?.addEventListener("click", () =>
+      document.getElementById("preview-btn")?.click(),
+    );
+  document
+    .getElementById("file-export")
+    ?.addEventListener("click", () =>
+      document.getElementById("export-btn")?.click(),
+    );
+  document.getElementById("file-options")?.addEventListener("click", () => {
+    document.getElementById("shortcuts-btn")?.click();
+  });
+}
+function injectHelpPanel() {
+  injectPanel(
+    "help",
+    "Help",
+    `<p>Search commands or open help.</p><button type="button" id="help-shortcuts">Shortcuts</button><button type="button" id="help-guide">Training & Guide</button><button type="button" id="help-support">Support</button><button type="button" id="help-feedback">Feedback</button>`,
+  );
+  document
+    .getElementById("help-shortcuts")
+    ?.addEventListener("click", () =>
+      document.getElementById("shortcuts-btn")?.click(),
+    );
+  document.getElementById("help-guide")?.addEventListener("click", () => {
+    location.href = "dashboard.html#help";
+  });
+  document.getElementById("help-support")?.addEventListener("click", () => {
+    window.location.href = "mailto:support@example.com";
+  });
+  document.getElementById("help-feedback")?.addEventListener("click", () => {
+    window.location.href =
+      "mailto:support@example.com?subject=Re-EL%20Scribbler%20Feedback";
+  });
+}
+function injectMailingsPanel() {
+  injectPanel(
+    "mailings",
+    "Mailings",
+    `<p>Mail merge workflow</p><label>Recipients (CSV: name,email per line)<textarea id="merge-recipients" rows="5"></textarea></label><label>Recipient field<select id="merge-field"><option value="name">name</option><option value="email">email</option></select></label><button type="button" id="insert-merge-field">Insert merge field</button><button type="button" id="preview-recipient">Preview recipient</button><button type="button" id="finish-mail-merge">Finish &amp; merge preview</button><p class="inspector-hint">CSV recipients are processed in this browser; no email is sent.</p>`,
+  );
+  document
+    .getElementById("insert-merge-field")
+    ?.addEventListener("click", () =>
+      insertAtCursor(
+        `<span class="merge-field" data-merge-field="${escapeHtml(document.getElementById("merge-field")?.value || "name")}">{{${escapeHtml(document.getElementById("merge-field")?.value || "name")}}}</span>`,
+      ),
+    );
+  document
+    .getElementById("preview-recipient")
+    ?.addEventListener("click", previewMergeRecipient);
+  document
+    .getElementById("finish-mail-merge")
+    ?.addEventListener("click", previewMergeRecipient);
+}
+function previewMergeRecipient() {
+  const raw = document.getElementById("merge-recipients")?.value.trim();
+  if (!raw) return;
+  const lines = raw.split(/\n+/).filter(Boolean);
+  if (lines.length < 1) return;
+  const headers = lines[0].split(",").map((h) => h.trim());
+  const values = (lines[1] || lines[0]).split(",").map((v) => v.trim());
+  const record = Object.fromEntries(
+    headers.map((h, i) => [h, values[i] || ""]),
+  );
+  const source = editor()?.innerHTML || "";
+  const preview = source.replace(
+    /\{\{(\w+)\}\}|<span class="merge-field"[^>]*data-merge-field="(\w+)"[^>]*>.*?<\/span>/g,
+    (_, a, b) => escapeHtml(record[a || b] || ""),
+  );
+  const w = window.open("", "_blank");
+  if (w) {
+    w.document.write(`<html><body>${preview}</body></html>`);
+    w.document.close();
+  }
+}
+function injectDrawPanel() {
+  injectPanel(
+    "draw",
+    "Draw",
+    `<p>Digital pen, highlighter, shapes, and eraser tools are available in Drawing and Whiteboards.</p><button type="button" id="open-drawing">Drawing</button><button type="button" id="open-whiteboards-expansion">Whiteboards</button><button type="button" id="open-quick-draw-expansion">Quick Draw</button>`,
+  );
+  document.getElementById("open-drawing")?.addEventListener("click", () => {
+    document.querySelector('.inspector-tab[data-tab="drawing"]')?.click();
+  });
+  document
+    .getElementById("open-whiteboards-expansion")
+    ?.addEventListener("click", () =>
+      document.getElementById("editor-nav-whiteboards")?.click(),
+    );
+  document
+    .getElementById("open-quick-draw-expansion")
+    ?.addEventListener("click", () =>
+      document.getElementById("insert-drawing")?.click(),
+    );
+}
+function injectContextualPanels() {
+  injectPanel(
+    "image",
+    "Picture Format",
+    `<p>Image insertion, alt text, crop, perspective, shape, shadows, filters, wrapping, resize, and captions are available here.</p><button type="button" id="open-image-editor-expansion">Open Image Editor</button>`,
+  );
+  document
+    .getElementById("open-image-editor-expansion")
+    ?.addEventListener("click", () =>
+      document.getElementById("image-edit-btn")?.click(),
+    );
+  injectPanel(
+    "table",
+    "Table Design",
+    `<p>Table rows, columns, cells, merge/split, header, fill, alignment, and formatting.</p><button type="button" id="open-table-editor-expansion">Open Table Editor</button>`,
+  );
+  document
+    .getElementById("open-table-editor-expansion")
+    ?.addEventListener("click", () =>
+      document.getElementById("table-edit-btn")?.click(),
+    );
+}
+
+function commandList() {
+  return [
+    {
+      label: "Bold",
+      keywords: "formatting strong",
+      run: () => document.getElementById("bold-btn")?.click(),
+    },
+    {
+      label: "Italic",
+      keywords: "formatting emphasis",
+      run: () => document.getElementById("italic-btn")?.click(),
+    },
+    {
+      label: "Underline",
+      run: () => document.getElementById("underline-btn")?.click(),
+    },
+    {
+      label: "Clear Formatting",
+      run: () => document.getElementById("clear-format-btn")?.click(),
+    },
+    {
+      label: "Insert Table",
+      keywords: "grid",
+      run: () => document.getElementById("insert-table")?.click(),
+    },
+    {
+      label: "Insert Image",
+      keywords: "picture photo",
+      run: () => document.getElementById("insert-image")?.click(),
+    },
+    {
+      label: "Insert Drawing",
+      keywords: "pen",
+      run: () => document.getElementById("insert-drawing")?.click(),
+    },
+    {
+      label: "Insert Link",
+      keywords: "hyperlink url",
+      run: () => document.getElementById("link-btn")?.click(),
+    },
+    {
+      label: "Insert Symbol",
+      keywords: "special character",
+      run: () => selectRibbonTab("insert"),
+    },
+    {
+      label: "Insert Equation",
+      keywords: "math latex",
+      run: () => selectRibbonTab("insert"),
+    },
+    {
+      label: "Insert Chart",
+      keywords: "graph column bar pie",
+      run: () => selectRibbonTab("insert"),
+    },
+    {
+      label: "Insert Shape",
+      keywords: "geometry",
+      run: () => selectRibbonTab("insert"),
+    },
+    {
+      label: "Page Size",
+      keywords: "layout margins",
+      run: () => selectRibbonTab("layout"),
+    },
+    {
+      label: "Page Margins",
+      run: () => selectRibbonTab("layout"),
+    },
+    { label: "Page Orientation", run: () => selectRibbonTab("layout") },
+    { label: "Page Break", run: () => insertBreak("page") },
+    { label: "Section Break", run: () => insertBreak("next-page") },
+    {
+      label: "Document Styles",
+      keywords: "named headings",
+      run: () => selectRibbonTab("design"),
+    },
+    {
+      label: "Named Styles",
+      run: () => {
+        selectRibbonTab("design");
+      },
+    },
+    {
+      label: "Track Changes",
+      keywords: "review revision",
+      run: () => {
+        selectRibbonTab("review");
+        document.getElementById("track-changes-toggle")?.click();
+      },
+    },
+    {
+      label: "Add Comment",
+      keywords: "review note",
+      run: () => {
+        selectRibbonTab("review");
+        document.getElementById("comment-input")?.focus();
+      },
+    },
+    { label: "Accept All Changes", run: () => acceptAllChanges("accept") },
+    { label: "Reject All Changes", run: () => acceptAllChanges("reject") },
+    {
+      label: "Version History",
+      keywords: "restore snapshot",
+      run: () => {
+        selectRibbonTab("review");
+        renderVersionHistory();
+      },
+    },
+    {
+      label: "Word Count",
+      keywords: "statistics",
+      run: () => {
+        selectRibbonTab("review");
+        wordCount("chapter");
+      },
+    },
+    {
+      label: "Entire Book Word Count",
+      keywords: "statistics",
+      run: () => {
+        selectRibbonTab("review");
+        wordCount("book");
+        document
+          .getElementById("word-count-scope")
+          ?.setAttribute("value", "book");
+      },
+    },
+    {
+      label: "Accessibility Check",
+      keywords: "a11y",
+      run: () => {
+        selectRibbonTab("review");
+        renderAccessibility();
+      },
+    },
+    {
+      label: "Table of Contents",
+      keywords: "toc references",
+      run: () => insertToc(),
+    },
+    {
+      label: "Insert Footnote",
+      run: () => insertNote("footnote", ""),
+    },
+    {
+      label: "Insert Endnote",
+      run: () => insertNote("endnote", ""),
+    },
+    {
+      label: "Insert Citation",
+      keywords: "bibliography references",
+      run: () => {
+        selectRibbonTab("references");
+        if (references[0]) insertCitation(references[0].id);
+      },
+    },
+    {
+      label: "Add Reference",
+      keywords: "bibliography source",
+      run: () => {
+        selectRibbonTab("references");
+        document.getElementById("reference-title")?.focus();
+      },
+    },
+    { label: "Insert Caption", run: () => insertCaption("figure", "Caption") },
+    {
+      label: "Cross Reference",
+      run: () => {
+        selectRibbonTab("references");
+        refreshCrossReferenceTargets();
+      },
+    },
+    {
+      label: "Insert Bookmark",
+      run: () => {
+        selectRibbonTab("references");
+        document.getElementById("bookmark-name")?.focus();
+      },
+    },
+    { label: "Insert Index", run: () => insertIndex() },
+    {
+      label: "Document Theme",
+      keywords: "design colors fonts",
+      run: () => selectRibbonTab("design"),
+    },
+    {
+      label: "Watermark",
+      run: () => {
+        selectRibbonTab("design");
+        document.getElementById("watermark-text")?.focus();
+      },
+    },
+    {
+      label: "Headers",
+      keywords: "page header",
+      run: () => {
+        selectRibbonTab("layout");
+        document.getElementById("header-text")?.focus();
+      },
+    },
+    {
+      label: "Footers",
+      keywords: "page footer",
+      run: () => {
+        selectRibbonTab("layout");
+        document.getElementById("footer-text")?.focus();
+      },
+    },
+    {
+      label: "Page Numbers",
+      run: () => {
+        selectRibbonTab("layout");
+        document.getElementById("page-number")?.focus();
+      },
+    },
+    {
+      label: "Format Painter",
+      run: () => document.getElementById("format-painter")?.click(),
+    },
+    {
+      label: "Paste Special",
+      run: () => {
+        selectRibbonTab("insert");
+        document.getElementById("paste-special")?.click();
+      },
+    },
+    {
+      label: "Import Word DOCX",
+      keywords: "open document",
+      run: () => {
+        selectRibbonTab("insert");
+        document.getElementById("word-import-file")?.click();
+      },
+    },
+    {
+      label: "Export Word DOCX",
+      keywords: "download word",
+      run: () => {
+        document.getElementById("export-btn")?.click();
+      },
+    },
+    { label: "Zoom In", run: () => setZoom(zoomLevel + 10) },
+    { label: "Zoom Out", run: () => setZoom(zoomLevel - 10) },
+    { label: "Read Mode", run: () => setViewMode("read-mode") },
+    { label: "Print Layout", run: () => setViewMode("print-layout") },
+    {
+      label: "Ribbon Customize",
+      keywords: "hide tabs commands",
+      run: showRibbonCustomization,
+    },
+    {
+      label: "Mail Merge",
+      keywords: "mailings recipients letters labels envelopes",
+      run: () => selectRibbonTab("mailings"),
+    },
+    {
+      label: "Find Replace",
+      keywords: "search replace",
+      run: () => document.getElementById("search-btn")?.click(),
+    },
+    {
+      label: "Spell Check",
+      keywords: "grammar proofread",
+      run: () => document.getElementById("proofread-status")?.click(),
+    },
+  ];
+}
+function injectCommandPalette() {
+  const modal = document.createElement("div");
+  modal.id = "command-palette";
+  modal.className = "modal command-palette";
+  modal.style.display = "none";
+  modal.setAttribute("aria-hidden", "true");
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-labelledby", "command-palette-title");
+  modal.innerHTML = `<div class="modal-backdrop" data-close="command-palette"></div><div class="modal-content"><h2 id="command-palette-title">Tell Me / Commands</h2><input id="command-palette-input" type="search" placeholder="Type a command…" autocomplete="off"><div id="command-palette-results"></div><p class="inspector-hint">Ctrl/Cmd + Shift + P · Alt + Q</p></div>`;
+  document.body.append(modal);
+  commandPalette = modal;
+  document
+    .getElementById("command-palette-input")
+    ?.addEventListener("input", renderCommands);
+  document
+    .querySelector('[data-close="command-palette"]')
+    ?.addEventListener("click", closeCommandPalette);
+  document
+    .querySelector('[data-close="command-palette"]')
+    ?.setAttribute("data-close", "command-palette");
+}
+function renderCommands() {
+  const host = document.getElementById("command-palette-results");
+  if (!host) return;
+  const query = (
+    document.getElementById("command-palette-input")?.value || ""
+  ).toLowerCase();
+  const commands = commandList().filter(
+    (command) =>
+      !query ||
+      `${command.label} ${command.keywords || ""}`
+        .toLowerCase()
+        .includes(query),
+  );
+  let recent = [];
+  try {
+    recent = JSON.parse(
+      localStorage.getItem("scribbler.recentCommands") || "[]",
+    );
+  } catch {}
+  void recent;
+  host.innerHTML =
+    commands
+      .slice(0, 80)
+      .map(
+        (command, i) =>
+          `<button type="button" class="command-result" data-command-index="${i}">${escapeHtml(command.label)}<small>${escapeHtml(command.keywords || "")}</small></button>`,
+      )
+      .join("") || "<p>No matching commands.</p>";
+  const filtered = commands.slice(0, 80);
+  host.querySelectorAll("[data-command-index]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const command = filtered[Number(button.dataset.commandIndex)];
+      command?.run();
+      try {
+        const previous = JSON.parse(
+          localStorage.getItem("scribbler.recentCommands") || "[]",
+        );
+        localStorage.setItem(
+          "scribbler.recentCommands",
+          JSON.stringify(
+            [
+              command?.label,
+              ...previous.filter((x) => x !== command?.label),
+            ].slice(0, 12),
+          ),
+        );
+      } catch {}
+      closeCommandPalette();
+    }),
+  );
+}
+function openCommandPalette() {
+  if (!commandPalette) return;
+  commandPalette.style.display = "flex";
+  commandPalette.removeAttribute("aria-hidden");
+  renderCommands();
+  document.getElementById("command-palette-input")?.focus();
+  document.getElementById("command-palette-input")?.select();
+}
+function closeCommandPalette() {
+  if (!commandPalette) return;
+  commandPalette.style.display = "none";
+  commandPalette.setAttribute("aria-hidden", "true");
+}
+function showRibbonCustomization() {
+  let modal = document.getElementById("ribbon-customization");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "ribbon-customization";
+    modal.className = "modal";
+    modal.style.display = "none";
+    modal.innerHTML = `
+      <div class="modal-content">
+        <h2>Customize Ribbon</h2>
+        <div id="ribbon-customization-list"></div>
+        <button type="button" id="ribbon-reset">Reset</button>
+        <button type="button" id="ribbon-customization-close">Close</button>
+      </div>`;
+    document.body.append(modal);
+    document.getElementById("ribbon-reset")?.addEventListener("click", () => {
+      localStorage.removeItem("scribbler.ribbon.hiddenTabs");
+      applyRibbonCustomization();
+    });
+    document
+      .getElementById("ribbon-customization-close")
+      ?.addEventListener("click", () => {
+        modal.style.display = "none";
+      });
+  }
+
+  let hidden = [];
+  try {
+    hidden = JSON.parse(
+      localStorage.getItem("scribbler.ribbon.hiddenTabs") || "[]",
+    );
+  } catch {
+    /* ignore */
+  }
+  document.getElementById("ribbon-customization-list").innerHTML =
+    RIBBON_TABS.map(
+      ([id, label]) => `
+    <label class="check"><input type="checkbox" data-ribbon-show="${id}" ${hidden.includes(id) ? "" : "checked"}> ${label}</label>
+  `,
+    ).join("") +
+    `
+    <label class="check"><input type="checkbox" id="ribbon-show-all" ${document.body.classList.contains("ribbon-show-all") ? "checked" : ""}> Keep commands on all tabs</label>
+  `;
+
+  document.querySelectorAll("[data-ribbon-show]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const hiddenNow = [...document.querySelectorAll("[data-ribbon-show]")]
+        .filter((item) => !item.checked)
+        .map((item) => item.dataset.ribbonShow);
+      localStorage.setItem(
+        "scribbler.ribbon.hiddenTabs",
+        JSON.stringify(hiddenNow),
+      );
+      applyRibbonCustomization();
+    });
+  });
+  document
+    .getElementById("ribbon-show-all")
+    ?.addEventListener("change", (event) => {
+      document.body.classList.toggle("ribbon-show-all", event.target.checked);
+      localStorage.setItem(
+        "scribbler.ribbon.showAll",
+        event.target.checked ? "1" : "0",
+      );
+    });
+  modal.style.display = "flex";
+}
+
+function applyRibbonCustomization() {
+  let hidden = [];
+  try {
+    hidden = JSON.parse(
+      localStorage.getItem("scribbler.ribbon.hiddenTabs") || "[]",
+    );
+  } catch {
+    /* ignore */
+  }
+  const standardTabs = new Set(RIBBON_TABS.map(([id]) => id));
+  document.querySelectorAll("[data-ribbon-tab]").forEach((button) => {
+    if (!button.hasAttribute("data-ribbon-tab")) return;
+    const id = button.dataset.ribbonTab;
+    if (standardTabs.has(id)) button.hidden = hidden.includes(id);
+  });
+  renderContextualTabs();
+  if (localStorage.getItem("scribbler.ribbon.showAll") === "1")
+    document.body.classList.add("ribbon-show-all");
+}
+
+export function initEditorExpansion(options = {}) {
+  ctx = {
+    ...options,
+    api: options.apiFn || options.api,
+    toast:
+      options.toast ||
+      ((message, type) => console[type === "error" ? "error" : "log"](message)),
+  };
+  currentLayout = normalizeLayout(options.layout || currentLayout);
+  mountExpansion();
+  syncLayoutControls();
+  applyLayout();
+  renderThemes();
+  renderNamedStyles();
+  applyRibbonCustomization();
+  selectRibbonTab("home");
+  loadReferences();
+  loadComments();
+  renderReview();
+  renderAccessibility();
+  const target = editor();
+  if (target) {
+    target.addEventListener("beforeinput", handleTrackedBeforeInput);
+    target.addEventListener("input", () => {
+      refreshDerivedContent({ mutate: false });
+      renderReview();
+    });
+    target.addEventListener("click", (e) => {
+      const anchor = e.target.closest?.(".comment-anchor");
+      if (anchor) {
+        const card = document.querySelector(
+          `[data-comment-card="${anchor.dataset.commentId}"]`,
+        );
+        if (card) {
+          selectRibbonTab("review");
+          card.scrollIntoView({ block: "center" });
+        }
+      }
+    });
+  }
+  document.addEventListener("keydown", handleExpansionShortcuts, true);
+  document.addEventListener("click", handleTrackedFormattingClicks, true);
+  document.addEventListener("mouseup", rememberSelectionForExpansion);
+  document.addEventListener("click", renderContextualTabs);
+  document.addEventListener("keyup", renderContextualTabs);
+  document.addEventListener("selectionchange", renderContextualTabs);
+  window.addEventListener("beforeunload", () => persistLayout());
+  // Extend find/replace controls without removing controller search.
+  injectFindReplaceControls();
+}
+
+function rememberSelectionForExpansion() {
+  renderContextualTabs();
+}
+
+function injectFindReplaceControls() {
+  const bar = document.getElementById("search-bar");
+  if (!bar || document.getElementById("find-match-case")) return;
+  const wrap = document.createElement("div");
+  wrap.className = "find-replace-controls";
+  wrap.innerHTML = `<input type="text" id="replace-input" class="search-input" placeholder="Replace with..."><label class="check"><input type="checkbox" id="find-match-case"> Match case</label><label class="check"><input type="checkbox" id="find-whole-word"> Whole word</label><label>Scope<select id="find-scope"><option value="chapter">Current chapter</option><option value="book">Entire book</option></select></label><button type="button" id="replace-btn">Replace current</button><button type="button" id="replace-all-btn">Replace all</button><button type="button" id="replace-all-book-btn">Replace all in book</button>`;
+  bar.append(wrap);
+  ["find-match-case", "find-whole-word"].forEach((id) =>
+    document
+      .getElementById(id)
+      ?.addEventListener("change", () =>
+        document
+          .getElementById("search-input")
+          ?.dispatchEvent(new Event("input", { bubbles: true })),
+      ),
+  );
+  document
+    .getElementById("replace-btn")
+    ?.addEventListener("click", replaceCurrent);
+  document
+    .getElementById("replace-all-btn")
+    ?.addEventListener("click", () => replaceAll("chapter"));
+  document
+    .getElementById("replace-all-book-btn")
+    ?.addEventListener("click", () => replaceAll("book"));
+  document.getElementById("find-scope")?.addEventListener("change", (e) => {
+    if (e.target.value === "book") searchBook();
+    else
+      document
+        .getElementById("search-input")
+        ?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function findOptions() {
+  return {
+    matchCase: document.getElementById("find-match-case")?.checked || false,
+    wholeWord: document.getElementById("find-whole-word")?.checked || false,
+  };
+}
+function searchRegex(query, global = true) {
+  if (!query) return null;
+  const escaped = escapeRegExp(query);
+  const whole = document.getElementById("find-whole-word")?.checked || false;
+  const matchCase =
+    document.getElementById("find-match-case")?.checked || false;
+  return new RegExp(
+    whole ? `\\b${escaped}\\b` : escaped,
+    `${global ? "g" : ""}${matchCase ? "" : "i"}`,
+  );
+}
+function replaceCurrent() {
+  const replacement = document.getElementById("replace-input")?.value || "";
+  const marks = [...(editor()?.querySelectorAll("mark.search-hit") || [])];
+  let mark =
+    marks.find((item) => item.classList.contains("current")) || marks[0];
+  if (!mark) {
+    toast("No match selected.", "warning");
+    return;
+  }
+  const parent = mark.parentNode;
+  parent.insertBefore(document.createTextNode(replacement), mark);
+  mark.remove();
+  parent.normalize();
+  changed();
+  document
+    .getElementById("search-input")
+    ?.dispatchEvent(new Event("input", { bubbles: true }));
+}
+async function replaceAll(scope = "chapter") {
+  if (scope === "book") return replaceAllBook();
+  const query = document.getElementById("search-input")?.value || "";
+  if (!query) return;
+  const replacement = document.getElementById("replace-input")?.value || "";
+  unwrapSearchMarks();
+  const root = editor();
+  if (!root) return;
+  replaceInRoot(root, query, replacement);
+  changed();
+  document.getElementById("search-count").textContent = "0/0";
+  toast("Replacements complete.", "success");
+}
+function unwrapSearchMarks(root = editor()) {
+  [...(root?.querySelectorAll("mark.search-hit") || [])].forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+    parent.removeChild(mark);
+    parent.normalize();
+  });
+}
+function replaceInRoot(root, query, replacement) {
+  const regex = searchRegex(query, true);
+  if (!regex) return 0;
+  let replacements = 0;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  let node;
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const textNode of nodes) {
+    if (!textNode.nodeValue) continue;
+    const value = textNode.nodeValue;
+    regex.lastIndex = 0;
+    if (!regex.test(value)) continue;
+    regex.lastIndex = 0;
+    const replacementText = value.replace(regex, () => {
+      replacements++;
+      return replacement;
+    });
+    if (replacementText !== value) textNode.nodeValue = replacementText;
+  }
+  return replacements;
+}
+function replaceInHtml(html, query, replacement) {
+  const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+  doc.querySelectorAll("script,style").forEach((node) => node.remove());
+  unwrapSearchMarks(doc.body);
+  replaceInRoot(doc.body, query, replacement);
+  unwrapSearchMarks(doc.body);
+  return doc.body.innerHTML;
+}
+async function replaceAllBook() {
+  const query = document.getElementById("search-input")?.value || "";
+  if (!query || !projectId()) return;
+  const replacement = document.getElementById("replace-input")?.value || "";
+  try {
+    const list = await ctx.api(`/projects/${projectId()}/documents`);
+    for (const doc of list.documents || []) {
+      const full = await ctx.api(`/projects/${projectId()}/documents`, {
+        params: { id: doc.id },
+      });
+      const current = full.document;
+      if (!current) continue;
+      const oldHtml = current.content_json?.html || "";
+      let html = oldHtml;
+      if (doc.id === activeDocId()) {
+        html = editor()?.innerHTML || oldHtml;
+      }
+      html = replaceInHtml(html, query, replacement);
+      if (html === oldHtml && doc.id !== activeDocId()) continue;
+      if (doc.id === activeDocId()) {
+        unwrapSearchMarks();
+        if (editor()) editor().innerHTML = html;
+        changed();
+      } else {
+        await ctx.api(`/projects/${projectId()}/documents`, {
+          method: "PATCH",
+          body: {
+            id: doc.id,
+            content_json: { ...(current.content_json || {}), html },
+            expected_revision: current.revision,
+          },
+        });
+      }
+    }
+    toast("Entire-book replacements complete.", "success");
+  } catch (err) {
+    toast(err.message || "Could not replace across book", "error");
+  }
+}
+async function searchBook() {
+  const query = document.getElementById("search-input")?.value || "";
+  if (!query || !projectId()) return;
+  const regex = searchRegex(query, true);
+  if (!regex) return;
+  try {
+    const list = await ctx.api(`/projects/${projectId()}/documents`);
+    const matches = [];
+    for (const doc of list.documents || []) {
+      const full = await ctx.api(`/projects/${projectId()}/documents`, {
+        params: { id: doc.id },
+      });
+      const html = full.document?.content_json?.html || "";
+      const doc2 = new DOMParser().parseFromString(html, "text/html");
+      regex.lastIndex = 0;
+      const count = (doc2.body.textContent.match(regex) || []).length;
+      if (count) matches.push({ doc, count });
+    }
+    const host = document.getElementById("command-palette-results");
+    /* reuse search output */ const output =
+      document.getElementById("search-count");
+    if (output)
+      output.textContent = `${matches.reduce((sum, item) => sum + item.count, 0)} in ${matches.length} chapters`;
+    toast(
+      matches.map((item) => `${item.doc.title}: ${item.count}`).join("\n") ||
+        "No matches in book.",
+      "info",
+    );
+  } catch (err) {
+    toast(err.message || "Could not search book", "error");
+  }
+}
+function replaceInRootWithOptions(root, query, replacement, options = {}) {
+  void options;
+  return replaceInRoot(root, query, replacement);
+}
+function handleExpansionShortcuts(event) {
+  const key = event.key?.toLowerCase();
+  const modifier = event.ctrlKey || event.metaKey;
+  if (trackChanges && modifier && editor()?.contains(event.target)) {
+    const trackedCommands = { b: "bold", i: "italic", u: "underline" };
+    let command = trackedCommands[key];
+    if (event.shiftKey && key === "x") command = "strikeThrough";
+    if (command) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      applyTrackedFormatting(command);
+      return;
+    }
+  }
+  if (modifier && event.shiftKey && key === "p") {
+    event.preventDefault();
+    event.stopPropagation();
+    openCommandPalette();
+    return;
+  }
+  if (event.altKey && key === "q") {
+    event.preventDefault();
+    event.stopPropagation();
+    openCommandPalette();
+    return;
+  }
+  if (key === "escape" && commandPalette?.style.display === "flex") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeCommandPalette();
+    return;
+  }
+  if (modifier && event.shiftKey && key === "p") {
+    event.preventDefault();
+  }
+}
+
+function handleTrackedBeforeInput(event) {
+  if (!trackChanges) return;
+  const inputType = event.inputType || "";
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || !editor()?.contains(sel.anchorNode)) return;
+  if (
+    inputType === "insertText" ||
+    inputType === "insertReplacementText" ||
+    inputType === "insertFromPaste" ||
+    inputType === "insertFromDrop"
+  ) {
+    let text = event.data || "";
+    let html = event.dataTransfer?.getData("text/html") || "";
+    if (!text && event.dataTransfer)
+      text = event.dataTransfer.getData("text/plain") || "";
+    if (!text && !html) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (html && (inputType === "insertFromPaste" || inputType === "insertFromDrop")) insertTrackedHtml(html);
+    else insertTrackedText(text);
+  } else if (
+    inputType === "deleteContentBackward" ||
+    inputType === "deleteContentForward"
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    markDeletion(
+      inputType === "deleteContentBackward" ? "backward" : "forward",
+    );
+  } else if (inputType === "deleteByCut" || inputType === "deleteByDrag") {
+    event.preventDefault();
+    event.stopPropagation();
+    markDeletion(sel.isCollapsed ? "backward" : "forward");
+  }
+}
+function handleTrackedFormattingClicks(event) {
+  if (!trackChanges) return;
+  const button = event.target.closest?.("button");
+  if (!button) return;
+  const commands = {
+    "bold-btn": "bold",
+    "italic-btn": "italic",
+    "underline-btn": "underline",
+    "strike-btn": "strikeThrough",
+    "sub-btn": "subscript",
+    "sup-btn": "superscript",
+  };
+  const command = commands[button.id];
+  if (!command) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+  applyTrackedFormatting(command);
+}
+function refreshDerivedContent({ mutate = false } = {}) {
+  if (!mutate) {
+    renderReview();
+    return;
+  }
+  refreshCaptions();
+  refreshNotes("footnote");
+  refreshNotes("endnote");
+  refreshToc();
+  refreshCharts();
+  renderDocumentNavigation();
+  renderReview();
+} // Caption scanning keeps generated numbers current.
+function renderReviewIfPresent() {
+  renderReview();
+}
+
+export function loadDocument(doc) {
+  activeDocumentId = doc?.id || null;
+  currentLayout = normalizeLayout(doc?.layout_json || {});
+  syncLayoutControls();
+  applyLayout();
+  renderNamedStyles();
+  renderThemes();
+  loadComments();
+  loadReferences();
+  renderVersionHistory();
+  renderReview();
+  renderAccessibility();
+}
+
+export {
+  applyLineSpacing,
+  getLayout,
+  insertBreak,
+  insertCaption,
+  insertChart,
+  insertCrossReference,
+  insertEquation,
+  insertFootnoteFallback,
+  insertShape,
+  insertSymbol,
+  renderAccessibility,
+  renderReviewIfPresent,
+};
+function insertFootnoteFallback() {
+  insertNote("footnote", "");
+}

@@ -100,35 +100,56 @@ function inlineXml(node, props = {}) {
   }
   if (node.nodeType !== 1) return '';
   const tag = node.nodeName.toLowerCase();
+  const style = node.style || {};
+  const styledProps = {
+    ...props,
+    color: style.color || props.color,
+    backgroundColor: style.backgroundColor || props.backgroundColor,
+    fontFamily: style.fontFamily || props.fontFamily,
+    fontSize: style.fontSize || props.fontSize,
+    bold: props.bold || tag === 'strong' || tag === 'b' || style.fontWeight === 'bold' || Number(style.fontWeight) >= 600,
+    italic: props.italic || tag === 'em' || tag === 'i' || style.fontStyle === 'italic',
+    underline: props.underline || tag === 'u' || String(style.textDecoration || '').includes('underline'),
+    strike: props.strike || tag === 's' || tag === 'strike' || tag === 'del' || String(style.textDecoration || '').includes('line-through')
+  };
+  if (node.classList?.contains('track-deletion')) styledProps.strike = true;
+  if (node.classList?.contains('track-insertion')) styledProps.underline = true;
   switch (tag) {
     case 'br':
-      return `<w:r>${rPrXml(props)}<w:br/></w:r>`;
+      return `<w:r>${rPrXml(styledProps)}<w:br/></w:r>`;
     case 'strong':
     case 'b':
-      return [...node.childNodes].map((child) => inlineXml(child, { ...props, bold: true })).join('');
     case 'em':
     case 'i':
-      return [...node.childNodes].map((child) => inlineXml(child, { ...props, italic: true })).join('');
     case 'u':
-      return [...node.childNodes].map((child) => inlineXml(child, { ...props, underline: true })).join('');
     case 's':
     case 'del':
     case 'strike':
-      return [...node.childNodes].map((child) => inlineXml(child, { ...props, strike: true })).join('');
     case 'code':
-      return [...node.childNodes].map((child) => inlineXml(child, { ...props, code: true })).join('');
+    case 'a':
+    case 'span':
+    case 'font':
+    case 'mark':
+      return [...node.childNodes].map((child) => inlineXml(child, { ...styledProps, ...(tag === 'code' ? { code: true } : {}), ...(tag === 'sub' ? { vertAlign: 'subscript' } : {}), ...(tag === 'sup' ? { vertAlign: 'superscript' } : {}) })).join('');
     case 'sub':
-      return [...node.childNodes].map((child) => inlineXml(child, { ...props, vertAlign: 'subscript' })).join('');
+      return [...node.childNodes].map((child) => inlineXml(child, { ...styledProps, vertAlign: 'subscript' })).join('');
     case 'sup':
-      return [...node.childNodes].map((child) => inlineXml(child, { ...props, vertAlign: 'superscript' })).join('');
-    case 'a': {
-      const inner = [...node.childNodes].map((child) => inlineXml(child, props)).join('');
-      return inner; // link text preserved; no external relationship
-    }
+      return [...node.childNodes].map((child) => inlineXml(child, { ...styledProps, vertAlign: 'superscript' })).join('');
     default:
-      return [...node.childNodes].map((child) => inlineXml(child, props)).join('');
+      return [...node.childNodes].map((child) => inlineXml(child, styledProps)).join('');
   }
 }
+
+function colorHex(value) {
+  const raw = String(value || '').trim();
+  if (/^#[0-9a-f]{6}$/i.test(raw)) return raw.slice(1).toUpperCase();
+  if (/^#[0-9a-f]{3}$/i.test(raw)) return [...raw.slice(1)].map((c) => c + c).join('').toUpperCase();
+  const match = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (match) return match.slice(1, 4).map((n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0')).join('').toUpperCase();
+  return '';
+}
+
+function styleValue(style, name) { return style?.getPropertyValue?.(name) || style?.[name] || ''; }
 
 function rPrXml(props) {
   const parts = [];
@@ -138,6 +159,16 @@ function rPrXml(props) {
   if (props.strike) parts.push('<w:strike/>');
   if (props.code) parts.push('<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="20"/>');
   if (props.vertAlign) parts.push(`<w:vertAlign w:val="${props.vertAlign}"/>`);
+  const color = colorHex(props.color); if (color) parts.push(`<w:color w:val="${color}"/>`);
+  const highlightColor = colorHex(props.backgroundColor); if (highlightColor) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${highlightColor}"/>`);
+  if (props.fontFamily) {
+    const font = String(props.fontFamily).split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+    if (font) parts.push(`<w:rFonts w:ascii="${escapeXml(font)}" w:hAnsi="${escapeXml(font)}" w:cs="${escapeXml(font)}"/>`);
+  }
+  if (props.fontSize) {
+    const fontSizeValue = String(props.fontSize); const px = parseFloat(fontSizeValue); const pt = fontSizeValue.endsWith('pt') ? px : px * 0.75;
+    if (Number.isFinite(pt) && pt > 0) { const halfPoints = Math.round(pt * 2); parts.push(`<w:sz w:val="${halfPoints}"/><w:szCs w:val="${halfPoints}"/>`); }
+  }
   return parts.length ? `<w:rPr>${parts.join('')}</w:rPr>` : '';
 }
 
@@ -145,40 +176,59 @@ function paragraph(inner, pPr = '') {
   return `<w:p>${pPr}${inner}</w:p>`;
 }
 
+function cssLengthTwips(value, fallback = 0) {
+  if (value == null || value === '') return fallback;
+  const match = String(value).trim().match(/^(-?[\d.]+)(px|pt|in|cm|mm|em|rem)?$/);
+  if (!match) return fallback;
+  const number = Number(match[1]) || 0; const unit = match[2] || 'px';
+  const px = unit === 'in' ? number * 96 : unit === 'cm' ? number * 37.8 : unit === 'mm' ? number * 3.78 : unit === 'pt' ? number * 4 / 3 : unit === 'em' || unit === 'rem' ? number * 16 : number;
+  return Math.round(px * 15); // 1440 twips/inch ÷ 96 px/inch
+}
+
+function paragraphPropsXml(node, styleName = '', extra = '') {
+  const style = node.style || {}; const parts = []; const pStyle = styleName || (node.classList?.contains('caption') ? 'Caption' : node.classList?.contains('title') ? 'Title' : node.classList?.contains('subtitle') ? 'Subtitle' : node.classList?.contains('list-paragraph') ? 'ListParagraph' : '');
+  if (pStyle) parts.push(`<w:pStyle w:val="${escapeXml(pStyle)}"/>`);
+  if (extra) parts.push(extra);
+  const alignment = style.textAlign || node.getAttribute?.('align') || '';
+  const jc = { left:'left', center:'center', right:'right', justify:'both', start:'left', end:'right' }[alignment];
+  if (jc) parts.push(`<w:jc w:val="${jc}"/>`);
+  const spacing = []; const before = cssLengthTwips(style.marginTop); const after = cssLengthTwips(style.marginBottom); const lineHeight = parseFloat(style.lineHeight);
+  if (before) spacing.push(`w:before="${before}"`); if (after) spacing.push(`w:after="${after}"`);
+  if (Number.isFinite(lineHeight) && lineHeight > 0) spacing.push(`w:line="${Math.round(lineHeight * 240)}" w:lineRule="auto"`);
+  if (spacing.length) parts.push(`<w:spacing ${spacing.join(' ')}/>`);
+  const indentation = []; const left = cssLengthTwips(style.marginLeft); const right = cssLengthTwips(style.marginRight); const first = cssLengthTwips(style.textIndent);
+  if (left) indentation.push(`w:left="${left}"`); if (right) indentation.push(`w:right="${right}"`);
+  if (first > 0) indentation.push(`w:firstLine="${first}"`); if (first < 0) indentation.push(`w:hanging="${Math.abs(first)}"`);
+  if (indentation.length) parts.push(`<w:ind ${indentation.join(' ')}/>`);
+  return parts.length ? `<w:pPr>${parts.join('')}</w:pPr>` : '';
+}
+
 function blockXml(node) {
   const tag = node.nodeName.toLowerCase();
   const inner = [...node.childNodes].map((child) => inlineXml(child)).join('');
-  if (tag === 'div' && node.classList?.contains('page-break')) return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-  if (tag === 'p' || tag === 'div' || tag === 'section' || tag === 'article') {
-    if (!inner.trim()) return '';
-    return paragraph(inner);
+  if (node.classList?.contains('page-break') || node.classList?.contains('section-break')) return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+  if (tag === 'p' || tag === 'div' || tag === 'section' || tag === 'article' || tag === 'figure' || tag === 'figcaption') {
+    if (!inner.trim() && tag !== 'figcaption') return '';
+    return paragraph(inner, paragraphPropsXml(node));
   }
   if (/^h[1-6]$/.test(tag)) {
     const level = Math.min(Number(tag[1]), 6);
-    return paragraph(inner, `<w:pPr><w:pStyle w:val="Heading${level}"/></w:pPr>`);
+    return paragraph(inner, paragraphPropsXml(node, `Heading${level}`));
   }
-  if (tag === 'blockquote') {
-    return paragraph(inner, '<w:pPr><w:pStyle w:val="IntenseQuote"/></w:pPr>');
-  }
+  if (tag === 'blockquote') return paragraph(inner, paragraphPropsXml(node, 'IntenseQuote'));
   if (tag === 'pre') {
-    return paragraph(escapeXml(node.textContent.replace(/\s+$/g, '')).split('\n').map((line) => `<w:r><w:t xml:space="preserve">${line}</w:t></w:r><w:r><w:br/></w:r>`).join(''), '<w:pPr><w:pStyle w:val="CodeBlock"/></w:pPr>');
+    return paragraph(escapeXml(node.textContent.replace(/\s+$/g, '')).split('\n').map((line) => `<w:r><w:t xml:space="preserve">${line}</w:t></w:r><w:r><w:br/></w:r>`).join(''), paragraphPropsXml(node, 'CodeBlock'));
   }
-  if (tag === 'hr') {
-    return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="E5E7EB"/></w:pBdr></w:pPr></w:p>';
-  }
+  if (tag === 'hr') return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="E5E7EB"/></w:pBdr></w:pPr></w:p>';
   if (tag === 'ul' || tag === 'ol') {
     const ordered = tag === 'ol';
-    return [...node.children]
-      .filter((child) => child.nodeName.toLowerCase() === 'li')
-      .map((li) => {
-        const text = [...li.childNodes].map((child) => inlineXml(child)).join('');
-        return paragraph(text, `<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${ordered ? 2 : 1}"/></w:numPr></w:pPr>`);
-      })
-      .join('');
+    return [...node.children].filter((child) => child.nodeName.toLowerCase() === 'li').map((li) => {
+      const text = [...li.childNodes].filter((child) => !/^(UL|OL)$/.test(child.nodeName)).map((child) => inlineXml(child)).join('');
+      return paragraph(text, paragraphPropsXml(li, 'ListParagraph', `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${ordered ? 2 : 1}"/></w:numPr>`));
+    }).join('');
   }
-  if (tag === 'li') return paragraph(inner, '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>');
+  if (tag === 'li') return paragraph(inner, paragraphPropsXml(node, 'ListParagraph', '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'));
   if (tag === 'table') return tableXml(node);
-  // Fallback: recurse into unknown block containers.
   return [...node.childNodes].map(blockXml).filter(Boolean).join('');
 }
 
@@ -217,6 +267,10 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <w:style w:type="paragraph" w:styleId="Heading6"><w:name w:val="heading 6"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:i/></w:rPr></w:style>
   <w:style w:type="paragraph" w:styleId="IntenseQuote"><w:name w:val="Intense Quote"/><w:pPr><w:ind w:left="720"/></w:pPr><w:rPr><w:i/><w:color w:val="4B5563"/></w:rPr></w:style>
   <w:style w:type="paragraph" w:styleId="CodeBlock"><w:name w:val="Code Block"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="240"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="56"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="240"/><w:jc w:val="center"/></w:pPr><w:rPr><w:i/><w:sz w:val="28"/><w:color w:val="4B5563"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="Caption"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="120" w:after="120"/></w:pPr><w:rPr><w:i/><w:sz w:val="18"/><w:color w:val="4B5563"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/></w:style>
 </w:styles>`;
 
 const NUMBERING_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

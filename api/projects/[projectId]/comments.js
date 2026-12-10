@@ -48,6 +48,7 @@ export default withApi(async (req, res) => {
     const updates = {};
     if (typeof body.content === 'string' && body.content.trim()) updates.content = body.content.trim().slice(0, 4000);
     if (['open', 'resolved'].includes(body.status)) updates.status = body.status;
+    if (body.anchor_data && typeof body.anchor_data === 'object' && !Array.isArray(body.anchor_data)) updates.anchor_data = body.anchor_data;
     if (Object.keys(updates).length === 0) throw new ApiError(400, 'VALIDATION_ERROR', 'No valid fields to update');
 
     const { data, error } = await supabase

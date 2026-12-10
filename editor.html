@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="css/whiteboards.css">
   <link rel="stylesheet" href="css/image-editor.css">
   <link rel="stylesheet" href="css/table-editor.css">
+  <link rel="stylesheet" href="css/editor-expansion.css">
   <link rel="modulepreload" href="js/core/ui.js">
   <link rel="modulepreload" href="vendor/lucide-subset.js">
 </head>
@@ -309,28 +310,29 @@
         <div class="inspector-content" id="inspector-page">
           <h4><i data-lucide="layout-template"></i> Page Settings</h4>
           <div class="form-group">
-            <label>Page Size</label>
-            <select class="form-control">
-              <option>US Trade (6 × 9 in)</option>
-              <option>A5</option>
-              <option>A4</option>
-              <option>Custom</option>
+            <label for="inspector-page-size">Page Size</label>
+            <select id="inspector-page-size" class="form-control">
+              <option value="us-trade">US Trade (6 × 9 in)</option>
+              <option value="us-letter">US Letter</option>
+              <option value="a5">A5</option>
+              <option value="a4">A4</option>
+              <option value="custom">Custom</option>
             </select>
           </div>
           <div class="form-group">
-            <label>Margins</label>
+            <label>Margins (points)</label>
             <div class="margin-inputs">
-              <input type="number" placeholder="Top" value="72">
-              <input type="number" placeholder="Right" value="72">
-              <input type="number" placeholder="Bottom" value="72">
-              <input type="number" placeholder="Left" value="72">
+              <input id="inspector-margin-top" type="number" aria-label="Top margin" placeholder="Top" value="72" min="0">
+              <input id="inspector-margin-right" type="number" aria-label="Right margin" placeholder="Right" value="72" min="0">
+              <input id="inspector-margin-bottom" type="number" aria-label="Bottom margin" placeholder="Bottom" value="72" min="0">
+              <input id="inspector-margin-left" type="number" aria-label="Left margin" placeholder="Left" value="72" min="0">
             </div>
           </div>
           <div class="form-group">
             <label>Orientation</label>
             <div class="radio-group">
-              <label><input type="radio" name="orient" checked> Portrait</label>
-              <label><input type="radio" name="orient"> Landscape</label>
+              <label><input type="radio" name="orient" id="inspector-orientation-portrait" value="portrait" checked> Portrait</label>
+              <label><input type="radio" name="orient" id="inspector-orientation-landscape" value="landscape"> Landscape</label>
             </div>
           </div>
         </div>

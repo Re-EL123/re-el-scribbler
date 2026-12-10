@@ -162,3 +162,21 @@ body.view-split .editor-main { display: grid; grid-template-columns: 1fr 1fr; }.
 body.view-split .editor-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1rem; }
 body.view-ruler .page-canvas { border-top: 24px solid #f1f5f9; }
 .view-print-layout { }
+
+/* Ribbon groups / chunks with labels underneath, separated by vertical rules. */
+.formatting-toolbar { align-items: flex-start; }
+.formatting-toolbar .ribbon-group { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .3rem; flex: none; min-width: 0; }
+.formatting-toolbar .ribbon-group-content { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: center; gap: .25rem; min-height: 34px; }
+.formatting-toolbar .ribbon-group-label { color: #64748b; font-size: .62rem; font-weight: 600; line-height: 1.1; text-align: center; white-space: nowrap; letter-spacing: .01em; }
+.formatting-toolbar .ribbon-divider { width: 1px; min-width: 1px; height: 40px; align-self: flex-start; margin: 1px .35rem; background: var(--color-light-grey,#d1d5db); border-radius: 1px; }
+.formatting-toolbar .toolbar-divider { height: 34px; }
+
+.expansion-section { gap: .35rem; }
+.expansion-section > .panel-title { margin: .1rem 0 .55rem; }
+.expansion-section > .ribbon-group { min-width: min(190px,100%); margin: .35rem 0; padding: .45rem .55rem; border: 1px solid transparent; border-left: 1px solid #d1d5db; border-radius: 8px; background: rgba(248,250,252,.7); }
+.expansion-section > .ribbon-group:first-of-type { border-left: 0; }
+.expansion-section > .ribbon-group:hover { border-color: #dbeafe; background: #f8fafc; }
+.expansion-section > .ribbon-group > :not(.ribbon-group-label) { min-width: 0; }
+.expansion-section > .ribbon-group > .expansion-grid { margin: 0; grid-template-columns: repeat(auto-fit,minmax(min(125px,100%),1fr)); }
+.expansion-section > .ribbon-group > .view-buttons,.expansion-section > .ribbon-group > .reference-buttons,.expansion-section > .ribbon-group > .file-buttons,.expansion-section > .ribbon-group > .review-filter { margin: 0; }
+.expansion-section > .ribbon-group .ribbon-group-label { color: #475569; font-size: .68rem; font-weight: 700; margin-top: .4rem; text-align: center; }

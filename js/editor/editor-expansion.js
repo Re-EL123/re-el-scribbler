@@ -2324,13 +2324,130 @@ function enhanceRibbonButtons(root = document) {
 function scheduleRibbonIcons() {
   if (scheduledRibbonIcons) return;
   scheduledRibbonIcons = true;
-  requestAnimationFrame(() => { scheduledRibbonIcons = false; enhanceRibbonButtons(); });
+  requestAnimationFrame(() => { scheduledRibbonIcons = false; enhanceRibbonButtons(); enhanceRibbonGroups(); });
 }
 
 function observeRibbonIcons() {
   if (ribbonIconObserver || typeof MutationObserver === "undefined") return;
   ribbonIconObserver = new MutationObserver(scheduleRibbonIcons);
   ribbonIconObserver.observe(document.body, { childList: true, subtree: true });
+}
+
+function makeRibbonGroup(label, extraClass = "") {
+  const group = document.createElement("div");
+  group.className = `ribbon-group ${extraClass}`.trim();
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", label);
+  const caption = document.createElement("span");
+  caption.className = "ribbon-group-label";
+  caption.textContent = label;
+  return { group, caption };
+}
+
+function inferHomeGroupLabel(group) {
+  if (group.querySelector("#font-family,#font-size")) return "Font";
+  if (group.querySelector("#bold-btn,#italic-btn,#underline-btn,#sub-btn,#sup-btn")) return "Font";
+  if (group.querySelector("#format-painter")) return "Format Painter";
+  if (group.querySelector("#copy-btn")) return "Clipboard";
+  if (group.querySelector("#toolbar-text-color")) return "Color";
+  if (group.querySelector("#clear-format-btn")) return "Clear formatting";
+  if (group.querySelector("#link-btn")) return "Links";
+  if (group.querySelector("#align-left,#align-center,#align-right,#align-justify,#indent-btn,#outdent-btn")) return "Paragraph";
+  if (group.querySelector("#bullets,#numbers")) return "Lists";
+  if (group.querySelector("#text-style")) return "Styles";
+  if (group.querySelector("#insert-image,#insert-drawing,#insert-table")) return "Insert";
+  if (group.querySelector("#strike-btn,#code-btn")) return "Text effects";
+  return "Tools";
+}
+
+function insertRibbonDividers(container, childClass = "ribbon-group") {
+  [...container.querySelectorAll(":scope > .toolbar-divider,:scope > .ribbon-divider")].forEach((node) => node.remove());
+  const groups = [...container.children].filter((child) => child.classList.contains(childClass));
+  groups.forEach((group, index) => {
+    if (index === 0) return;
+    const divider = document.createElement("span");
+    divider.className = "ribbon-divider";
+    divider.setAttribute("role", "separator");
+    divider.setAttribute("aria-orientation", "vertical");
+    container.insertBefore(divider, group);
+  });
+}
+
+function convertToolbarGroup(group, label) {
+  if (group.classList.contains("ribbon-group-content") || group.parentElement?.classList.contains("ribbon-group")) return;
+  const { group: outer, caption } = makeRibbonGroup(label);
+  group.replaceWith(outer);
+  group.classList.add("ribbon-group-content");
+  outer.append(group, caption);
+}
+
+function inferPanelGroupLabel(element, panelName) {
+  const explicit = element.dataset.groupLabel || element.getAttribute("aria-label") || element.querySelector("legend")?.textContent;
+  if (explicit) return explicit.trim();
+  const id = `${element.id || ""} ${element.className || ""}`.toLowerCase();
+  const text = (element.textContent || "").toLowerCase().slice(0, 100);
+  if (id.includes("shape-gallery")) return "Shapes";
+  if (id.includes("symbol")) return "Symbols";
+  if (id.includes("equation")) return "Equations";
+  if (id.includes("chart")) return "Charts";
+  if (id.includes("image")) return "Picture";
+  if (id.includes("table")) return "Tables";
+  if (id.includes("comment")) return "Comments";
+  if (id.includes("change")) return "Tracked changes";
+  if (id.includes("version")) return "Version history";
+  if (id.includes("accessibility")) return "Accessibility";
+  if (id.includes("reference") || id.includes("citation") || id.includes("bibliography")) return "Citations & references";
+  if (id.includes("margin") || id.includes("page") || id.includes("orientation")) return "Page setup";
+  if (text.includes("margin")) return "Margins";
+  if (text.includes("break")) return "Breaks";
+  if (text.includes("header") || text.includes("footer")) return "Headers & footers";
+  if (text.includes("page number")) return "Page numbers";
+  return panelName ? `${panelName[0].toUpperCase()}${panelName.slice(1)} tools` : "Tools";
+}
+
+function convertPanelChild(child, label) {
+  if (!child || child.classList?.contains("ribbon-group") || child.tagName === "H4" || child.tagName === "P" && child.classList.contains("inspector-hint")) return;
+  const { group, caption } = makeRibbonGroup(label);
+  child.replaceWith(group);
+  group.insertBefore(child, caption);
+}
+
+function enhanceExpansionPanelGroups(section) {
+  if (!section || section.querySelector(":scope > .ribbon-group")) return;
+  const panelName = section.dataset.panel || "";
+  const children = [...section.children];
+  const panelTitle = children[0]?.tagName === "H4" ? children.shift()?.textContent || panelName : panelName;
+  const output = [];
+  let chunk = { label: null, nodes: [] };
+  const flush = () => {
+    if (!chunk.nodes.length) return;
+    const inferred = chunk.label || inferPanelGroupLabel(chunk.nodes[0], panelName || panelTitle);
+    const { group, caption } = makeRibbonGroup(inferred);
+    chunk.nodes.forEach((node) => group.append(node));
+    group.append(caption);
+    output.push(group); chunk = { label: null, nodes: [] };
+  };
+  children.forEach((child) => {
+    if (child.tagName === "H4") { flush(); chunk.label = child.textContent.trim() || panelTitle; return; }
+    if (child.matches(".expansion-grid,.view-buttons,.reference-buttons,.file-buttons,.review-filter,.find-replace-controls,.shape-gallery-panel,fieldset,.margin-grid,.comment-card,.review-change")) {
+      // Recognized containers are already natural chunks; don't merge unrelated controls.
+      flush(); chunk.nodes.push(child); flush(); return;
+    }
+    chunk.nodes.push(child);
+  });
+  flush();
+  const title = document.createElement("h4"); title.className = "panel-title"; title.textContent = panelTitle || "";
+  section.replaceChildren(title, ...output);
+}
+
+function enhanceRibbonGroups() {
+  const formatting = document.querySelector(".formatting-toolbar");
+  if (formatting) {
+    [...formatting.querySelectorAll(":scope > .toolbar-group")].forEach((group) => convertToolbarGroup(group, inferHomeGroupLabel(group)));
+    insertRibbonDividers(formatting);
+  }
+  document.querySelectorAll(".expansion-panel .expansion-section").forEach((section) => enhanceExpansionPanelGroups(section));
+  document.querySelectorAll(".expansion-panel .expansion-section > .ribbon-group").forEach((group) => insertRibbonDividers(group.parentElement));
 }
 
 function mountExpansion() {
@@ -2350,6 +2467,7 @@ function mountExpansion() {
   injectContextualPanels();
   wireOriginalPageControls();
   enhanceRibbonButtons();
+  enhanceRibbonGroups();
   scheduleRibbonIcons();
 }
 
@@ -2500,13 +2618,17 @@ function injectFormattingControls() {
   group.innerHTML = `
     <button type="button" class="toolbar-btn btn-with-icon" id="format-painter" title="Capture and apply formatting" aria-label="Format Painter" aria-pressed="false"><i data-lucide="paint-roller" aria-hidden="true"></i><span class="btn-label">Format Painter</span></button>
     <button type="button" class="toolbar-btn btn-with-icon" id="format-painter-lock" title="Apply captured formatting repeatedly" aria-label="Keep Format Painter active"><i data-lucide="lock" aria-hidden="true"></i><span class="btn-label">Keep</span></button>
+  `;
+  const clipboardGroup = document.createElement("div");
+  clipboardGroup.className = "toolbar-group expansion-clipboard-group";
+  clipboardGroup.innerHTML = `
     <button type="button" class="toolbar-btn btn-with-icon" id="copy-btn" title="Copy selection" aria-label="Copy" aria-keyshortcuts="Control+C Meta+C"><i data-lucide="copy" aria-hidden="true"></i><span class="btn-label">Copy</span></button>
     <button type="button" class="toolbar-btn btn-with-icon" id="cut-btn" title="Cut selection" aria-label="Cut" aria-keyshortcuts="Control+X Meta+X"><i data-lucide="scissors" aria-hidden="true"></i><span class="btn-label">Cut</span></button>
     <button type="button" class="toolbar-btn btn-with-icon" id="paste-btn" title="Paste from clipboard" aria-label="Paste" aria-keyshortcuts="Control+V Meta+V"><i data-lucide="clipboard-paste" aria-hidden="true"></i><span class="btn-label">Paste</span></button>
   `;
-  formatting.append(group);
-  group.querySelectorAll("button").forEach((button) => button.addEventListener("mousedown", (event) => event.preventDefault()));
-  refreshIcons(group);
+  formatting.append(group, clipboardGroup);
+  [group, clipboardGroup].forEach((section) => section.querySelectorAll("button").forEach((button) => button.addEventListener("mousedown", (event) => event.preventDefault())));
+  refreshIcons(group); refreshIcons(clipboardGroup);
   document.getElementById("format-painter")?.addEventListener("click", () => {
     if (formatSource && formatPainterOnce) {
       formatSource = null;
@@ -2584,13 +2706,13 @@ function injectInsertPanel() {
     <div id="shape-gallery" class="shape-gallery" aria-label="Choose a shape"></div>
     <div class="shape-gallery-actions"><button type="button" id="insert-shape-btn" class="btn-primary"><i data-lucide="plus"></i> Insert selected shape</button><button type="button" id="apply-shape-style">Apply style to selected shape</button></div>
   </section>
-  <div class="expansion-grid"><label>Symbol<input id="symbol-search" placeholder="Search symbols"></label><div class="symbol-grid" id="symbol-grid"></div></div>
-  <div class="expansion-grid"><label>Equation (LaTeX subset)<textarea id="equation-latex" rows="3">x^2 + y^2 = z^2</textarea></label><label class="check"><input type="checkbox" id="equation-display" checked> Display equation</label><label class="check"><input type="checkbox" id="equation-numbered"> Numbered</label><button type="button" id="insert-equation">Insert equation</button><div id="equation-preview" class="equation-preview"></div></div>
-  <div class="expansion-grid"><label>Chart type<select id="chart-type"><option value="column">Column</option><option value="bar">Bar</option><option value="line">Line</option><option value="area">Area</option><option value="pie">Pie</option><option value="doughnut">Doughnut</option><option value="scatter">Scatter</option></select></label><label>Title<input id="chart-title" value="Chart"></label><label>Data (Label,Value per line)<textarea id="chart-data" rows="4">A,3\nB,7\nC,5</textarea></label><button type="button" id="insert-chart">Insert chart</button></div>
-  <div class="expansion-grid"><label>Page number<button type="button" id="insert-page-number">Page number</button></label><button type="button" id="insert-page-count">Page count</button><button type="button" id="insert-page-number-caption">Insert page number field</button><button type="button" id="insert-header">Insert header</button><button type="button" id="insert-footer">Insert footer</button></div>
-  <div class="expansion-grid"><label>Image alt text<input id="image-alt" placeholder="Describe image"></label><label>Image title<input id="image-title"></label><button type="button" id="apply-image-alt">Apply alt text</button><button type="button" id="image-decorative">Mark decorative</button><label>Caption<input id="image-caption" placeholder="Figure caption"></label><button type="button" id="insert-image-caption">Insert image caption</button><label>Wrapping<select id="object-wrapping"><option value="inline">In line with text</option><option value="left">Float left</option><option value="right">Float right</option><option value="center">Centered block</option><option value="full">Full width</option><option value="behind">Behind text</option><option value="front">In front of text</option><option value="square">Square wrapping</option><option value="tight">Tight wrapping</option></select></label><button type="button" id="apply-object-wrapping">Apply wrapping</button><button type="button" id="insert-figure-caption">Insert caption</button></div>
-  <div class="expansion-grid"><label>Word document<input type="file" id="word-import-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><label>Import mode<select id="word-import-mode"><option value="insert">Insert at cursor</option><option value="replace">Replace current chapter</option></select></label><button type="button" id="word-import">Import DOCX</button></div>
-  <div class="expansion-grid"><label>Paste special<select id="paste-special-mode"><option value="keep-source">Keep source formatting</option><option value="merge-formatting">Merge formatting</option><option value="match-destination">Match destination</option><option value="text-only">Keep text only</option></select></label><button type="button" id="paste-special">Paste special</button></div>`,
+  <h4>Symbols</h4><div class="expansion-grid"><label>Symbol<input id="symbol-search" placeholder="Search symbols"></label><div class="symbol-grid" id="symbol-grid"></div></div>
+  <h4>Equations</h4><div class="expansion-grid"><label>Equation (LaTeX subset)<textarea id="equation-latex" rows="3">x^2 + y^2 = z^2</textarea></label><label class="check"><input type="checkbox" id="equation-display" checked> Display equation</label><label class="check"><input type="checkbox" id="equation-numbered"> Numbered</label><button type="button" id="insert-equation">Insert equation</button><div id="equation-preview" class="equation-preview"></div></div>
+  <h4>Charts</h4><div class="expansion-grid"><label>Chart type<select id="chart-type"><option value="column">Column</option><option value="bar">Bar</option><option value="line">Line</option><option value="area">Area</option><option value="pie">Pie</option><option value="doughnut">Doughnut</option><option value="scatter">Scatter</option></select></label><label>Title<input id="chart-title" value="Chart"></label><label>Data (Label,Value per line)<textarea id="chart-data" rows="4">A,3\nB,7\nC,5</textarea></label><button type="button" id="insert-chart">Insert chart</button></div>
+  <h4>Page Fields & Headers</h4><div class="expansion-grid"><label>Page number<button type="button" id="insert-page-number">Page number</button></label><button type="button" id="insert-page-count">Page count</button><button type="button" id="insert-page-number-caption">Insert page number field</button><button type="button" id="insert-header">Insert header</button><button type="button" id="insert-footer">Insert footer</button></div>
+  <h4>Picture</h4><div class="expansion-grid"><label>Image alt text<input id="image-alt" placeholder="Describe image"></label><label>Image title<input id="image-title"></label><button type="button" id="apply-image-alt">Apply alt text</button><button type="button" id="image-decorative">Mark decorative</button><label>Caption<input id="image-caption" placeholder="Figure caption"></label><button type="button" id="insert-image-caption">Insert image caption</button><label>Wrapping<select id="object-wrapping"><option value="inline">In line with text</option><option value="left">Float left</option><option value="right">Float right</option><option value="center">Centered block</option><option value="full">Full width</option><option value="behind">Behind text</option><option value="front">In front of text</option><option value="square">Square wrapping</option><option value="tight">Tight wrapping</option></select></label><button type="button" id="apply-object-wrapping">Apply wrapping</button><button type="button" id="insert-figure-caption">Insert caption</button></div>
+  <h4>Word Documents</h4><div class="expansion-grid"><label>Word document<input type="file" id="word-import-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><label>Import mode<select id="word-import-mode"><option value="insert">Insert at cursor</option><option value="replace">Replace current chapter</option></select></label><button type="button" id="word-import">Import DOCX</button></div>
+  <h4>Paste</h4><div class="expansion-grid"><label>Paste special<select id="paste-special-mode"><option value="keep-source">Keep source formatting</option><option value="merge-formatting">Merge formatting</option><option value="match-destination">Match destination</option><option value="text-only">Keep text only</option></select></label><button type="button" id="paste-special">Paste special</button></div>`,
   );
   wireInsertPanel();
 }
@@ -2898,11 +3020,10 @@ function injectDesignPanel() {
     "design",
     "Design",
     `
-  <label>Document theme<select id="document-theme">${THEMES.map((theme) => `<option value="${theme.id}">${theme.name}</option>`).join("")}</select></label><div id="theme-list" class="theme-list"></div>
-  <div class="expansion-grid"><label>Page color<input type="color" id="page-color" value="#ffffff"></label><label>Accent color<input type="color" id="document-accent-color" value="#2563eb"></label><button type="button" id="apply-accent-color">Apply accent</button></div>
-  <div class="expansion-grid"><label>Watermark text<input id="watermark-text"></label><label>Watermark image URL<input id="watermark-image" type="url"></label><label>Opacity<input id="watermark-opacity" type="range" min="0" max="1" step="0.05"></label><label>Angle<input id="watermark-angle" type="number" min="-180" max="180"></label></div>
-  <div class="expansion-grid"><label class="check"><input type="checkbox" id="page-border"> Page border</label><label>Border color<input type="color" id="page-border-color" value="#111827"></label><label>Border width<input type="number" id="page-border-width" min="0.5" max="12" step="0.5"></label></div>
-  <button type="button" id="create-theme">Create custom theme</button><button type="button" id="delete-theme">Delete selected custom theme</button><button type="button" id="reset-theme">Reset document theme</button>
+  <h4>Document Theme</h4><label>Document theme<select id="document-theme">${THEMES.map((theme) => `<option value="${theme.id}">${theme.name}</option>`).join("")}</select></label><div id="theme-list" class="theme-list"></div><button type="button" id="create-theme">Create custom theme</button><button type="button" id="delete-theme">Delete selected custom theme</button><button type="button" id="reset-theme">Reset document theme</button>
+  <h4>Page Background</h4><div class="expansion-grid"><label>Page color<input type="color" id="page-color" value="#ffffff"></label><label>Accent color<input type="color" id="document-accent-color" value="#2563eb"></label><button type="button" id="apply-accent-color">Apply accent</button></div>
+  <h4>Watermark</h4><div class="expansion-grid"><label>Watermark text<input id="watermark-text"></label><label>Watermark image URL<input id="watermark-image" type="url"></label><label>Opacity<input id="watermark-opacity" type="range" min="0" max="1" step="0.05"></label><label>Angle<input id="watermark-angle" type="number" min="-180" max="180"></label></div>
+  <h4>Page Border</h4><div class="expansion-grid"><label class="check"><input type="checkbox" id="page-border"> Page border</label><label>Border color<input type="color" id="page-border-color" value="#111827"></label><label>Border width<input type="number" id="page-border-width" min="0.5" max="12" step="0.5"></label></div>
   <h4>Named Styles</h4><label>Style name<input id="named-style-name"></label><button type="button" id="create-named-style">Create from current</button><select id="named-style-select"></select><div class="view-buttons"><button type="button" id="apply-named-style">Apply</button><button type="button" id="modify-named-style">Modify</button><button type="button" id="reset-named-style">Reset</button><button type="button" id="delete-named-style">Delete</button></div><div id="named-style-list"></div>
   <h4>Paragraph Spacing & Indentation</h4><div class="margin-grid"><label>Space before<input id="space-before" type="number" min="0" value="0"></label><label>Space after<input id="space-after" type="number" min="0" value="0"></label><label>Left indent<input id="left-indent" type="number" min="0" value="0"></label><label>Right indent<input id="right-indent" type="number" min="0" value="0"></label><label>First-line indent<input id="first-line-indent" type="number" value="0"></label><label>Line height<input id="paragraph-line-height" type="number" min="0.8" max="3" step="0.05" value="1.8"></label></div><label class="check"><input type="checkbox" id="hanging-indent"> Hanging indent</label><button type="button" id="apply-paragraph-spacing">Apply paragraph spacing</button><label>Line spacing<select id="line-spacing-preset"><option value="single">Single</option><option value="1.15">1.15</option><option value="1.5">1.5</option><option value="double">Double</option></select></label><button type="button" id="apply-line-spacing">Apply line spacing</button>`,
   );
@@ -3052,15 +3173,11 @@ function injectLayoutPanel() {
     "layout",
     "Layout",
     `
-  <label>Page size<select id="page-size">${Object.entries(PAGE_SIZES)
-    .map(([value, size]) => `<option value="${value}">${size.name}</option>`)
-    .join(
-      "",
-    )}</select></label><div id="custom-page-size" class="expansion-grid"><label>Width (in)<input id="page-custom-width" type="number" min="1" max="50" step="0.1"></label><label>Height (in)<input id="page-custom-height" type="number" min="1" max="50" step="0.1"></label></div>
+  <h4>Page Setup</h4><label>Page size<select id="page-size">${Object.entries(PAGE_SIZES).map(([value, size]) => `<option value="${value}">${size.name}</option>`).join("")}</select></label><div id="custom-page-size" class="expansion-grid"><label>Width (in)<input id="page-custom-width" type="number" min="1" max="50" step="0.1"></label><label>Height (in)<input id="page-custom-height" type="number" min="1" max="50" step="0.1"></label></div>
   <label>Orientation<select id="page-orientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
   <fieldset><legend>Margins (inches)</legend><div class="margin-grid"><label>Top<input id="margin-top" type="number" min="0" max="5" step="0.05"></label><label>Right<input id="margin-right" type="number" min="0" max="5" step="0.05"></label><label>Bottom<input id="margin-bottom" type="number" min="0" max="5" step="0.05"></label><label>Left<input id="margin-left" type="number" min="0" max="5" step="0.05"></label></div></fieldset>
-  <div class="expansion-grid"><button type="button" data-break="page">Page break</button><button type="button" data-break="next-page">Section: next page</button><button type="button" data-break="continuous">Section: continuous</button><button type="button" data-break="odd-page">Section: odd page</button><button type="button" data-break="even-page">Section: even page</button><button type="button" id="insert-section">Insert section</button></div>
-  <div class="expansion-grid"><label>Header<textarea id="header-text" rows="2" placeholder="{title} {author} {date}"></textarea></label><label>Footer<textarea id="footer-text" rows="2"></textarea></label><label>Page numbering<select id="page-number"><option value="none">None</option><option value="page">Page number</option><option value="page-of-pages">Page X of Y</option><option value="page-right">Page number right</option><option value="page-left">Page number left</option><option value="page-center">Page number center</option></select></label><label>Start at<input id="page-number-start" type="number" min="1"></label><label>Number format<select id="page-number-format"><option value="decimal">1, 2, 3</option><option value="lower-roman">i, ii, iii</option><option value="upper-roman">I, II, III</option><option value="lower-alpha">a, b, c</option><option value="upper-alpha">A, B, C</option></select></label></div>
+  <h4>Breaks</h4><div class="expansion-grid"><button type="button" data-break="page">Page break</button><button type="button" data-break="next-page">Section: next page</button><button type="button" data-break="continuous">Section: continuous</button><button type="button" data-break="odd-page">Section: odd page</button><button type="button" data-break="even-page">Section: even page</button><button type="button" id="insert-section">Insert section</button></div>
+  <h4>Headers &amp; Footers</h4><div class="expansion-grid"><label>Header<textarea id="header-text" rows="2" placeholder="{title} {author} {date}"></textarea></label><label>Footer<textarea id="footer-text" rows="2"></textarea></label><label>Page numbering<select id="page-number"><option value="none">None</option><option value="page">Page number</option><option value="page-of-pages">Page X of Y</option><option value="page-right">Page number right</option><option value="page-left">Page number left</option><option value="page-center">Page number center</option></select></label><label>Start at<input id="page-number-start" type="number" min="1"></label><label>Number format<select id="page-number-format"><option value="decimal">1, 2, 3</option><option value="lower-roman">i, ii, iii</option><option value="upper-roman">I, II, III</option><option value="lower-alpha">a, b, c</option><option value="upper-alpha">A, B, C</option></select></label></div>
   <p class="inspector-hint">Use {title}, {author}, {date}, {page}, and {pages} in headers/footers. Page numbering support varies by browser print engine.</p>`,
   );
   wireLayoutPanel();
@@ -3366,8 +3483,8 @@ function injectViewPanel() {
     "view",
     "View",
     `
-  <div class="view-buttons"><button type="button" id="view-print-layout" class="active">Print Layout</button><button type="button" id="view-read-mode">Read Mode</button><button type="button" id="view-web-layout">Web Layout</button><button type="button" id="view-draft">Draft</button><button type="button" id="view-outline">Outline</button><button type="button" id="view-navigation">Navigation Pane</button><button type="button" id="view-ruler">Ruler</button><button type="button" id="view-split">Split</button><button type="button" id="view-new-window">New Window</button></div>
-  <label>Zoom<input type="range" id="zoom-range" min="50" max="200" step="10" value="100"><output id="zoom-output">100%</output></label><div class="view-buttons"><button type="button" id="zoom-out">−</button><button type="button" id="zoom-in">+</button><button type="button" id="zoom-100">100%</button><button type="button" id="zoom-page-width">Page width</button><button type="button" id="zoom-one-page">One page</button><button type="button" id="zoom-two-pages">Two pages</button></div><div id="document-navigation" class="document-navigation" hidden></div>`,
+  <h4>Document Views</h4><div class="view-buttons"><button type="button" id="view-print-layout" class="active">Print Layout</button><button type="button" id="view-read-mode">Read Mode</button><button type="button" id="view-web-layout">Web Layout</button><button type="button" id="view-draft">Draft</button><button type="button" id="view-outline">Outline</button><button type="button" id="view-navigation">Navigation Pane</button><button type="button" id="view-ruler">Ruler</button><button type="button" id="view-split">Split</button><button type="button" id="view-new-window">New Window</button></div>
+  <h4>Zoom</h4><label>Zoom<input type="range" id="zoom-range" min="50" max="200" step="10" value="100"><output id="zoom-output">100%</output></label><div class="view-buttons"><button type="button" id="zoom-out">−</button><button type="button" id="zoom-in">+</button><button type="button" id="zoom-100">100%</button><button type="button" id="zoom-page-width">Page width</button><button type="button" id="zoom-one-page">One page</button><button type="button" id="zoom-two-pages">Two pages</button></div><h4>Navigation</h4><div id="document-navigation" class="document-navigation" hidden></div>`,
   );
   wireViewPanel();
 }
@@ -3491,7 +3608,7 @@ function injectFilePanel() {
     "file",
     "File",
     `
-  <div class="file-buttons"><button type="button" id="file-new">New Book</button><button type="button" id="file-open">Open</button><button type="button" id="file-save">Save</button><button type="button" id="file-save-as">Save As</button><button type="button" id="file-print">Print</button><button type="button" id="file-export">Export</button><button type="button" id="file-options">Options</button></div><p class="inspector-hint">Save As creates a snapshot version; project copying is available from the dashboard.</p>`,
+  <h4>Document &amp; Project</h4><div class="file-buttons"><button type="button" id="file-new">New Book</button><button type="button" id="file-open">Open</button><button type="button" id="file-save">Save</button><button type="button" id="file-save-as">Save As</button><button type="button" id="file-print">Print</button><button type="button" id="file-export">Export</button><button type="button" id="file-options">Options</button></div><p class="inspector-hint">Save As creates a snapshot version; project copying is available from the dashboard.</p>`,
   );
   document
     .getElementById("file-new")
@@ -3534,7 +3651,7 @@ function injectHelpPanel() {
   injectPanel(
     "help",
     "Help",
-    `<p>Search commands or open help.</p><button type="button" id="help-shortcuts">Shortcuts</button><button type="button" id="help-guide">Training & Guide</button><button type="button" id="help-support">Support</button><button type="button" id="help-feedback">Feedback</button>`,
+    `<h4>Support &amp; Training</h4><p>Search commands or open help.</p><div class="view-buttons"><button type="button" id="help-shortcuts">Shortcuts</button><button type="button" id="help-guide">Training & Guide</button><button type="button" id="help-support">Support</button><button type="button" id="help-feedback">Feedback</button></div>`,
   );
   document
     .getElementById("help-shortcuts")
@@ -3556,7 +3673,7 @@ function injectMailingsPanel() {
   injectPanel(
     "mailings",
     "Mailings",
-    `<p>Mail merge workflow</p><label>Recipients (CSV: name,email per line)<textarea id="merge-recipients" rows="5"></textarea></label><label>Recipient field<select id="merge-field"><option value="name">name</option><option value="email">email</option></select></label><button type="button" id="insert-merge-field">Insert merge field</button><button type="button" id="preview-recipient">Preview recipient</button><button type="button" id="finish-mail-merge">Finish &amp; merge preview</button><p class="inspector-hint">CSV recipients are processed in this browser; no email is sent.</p>`,
+    `<h4>Recipients</h4><label>Recipients (CSV: name,email per line)<textarea id="merge-recipients" rows="5"></textarea></label><label>Recipient field<select id="merge-field"><option value="name">name</option><option value="email">email</option></select></label><h4>Insert &amp; Finish</h4><div class="view-buttons"><button type="button" id="insert-merge-field">Insert merge field</button><button type="button" id="preview-recipient">Preview recipient</button><button type="button" id="finish-mail-merge">Finish &amp; merge preview</button></div><p class="inspector-hint">CSV recipients are processed in this browser; no email is sent.</p>`,
   );
   document
     .getElementById("insert-merge-field")
@@ -3597,7 +3714,7 @@ function injectDrawPanel() {
   injectPanel(
     "draw",
     "Draw",
-    `<p>Digital pen, highlighter, shapes, and eraser tools are available in Drawing and Whiteboards.</p><button type="button" id="open-drawing">Drawing</button><button type="button" id="open-whiteboards-expansion">Whiteboards</button><button type="button" id="open-quick-draw-expansion">Quick Draw</button>`,
+    `<h4>Drawing Surfaces</h4><p>Digital pen, highlighter, shapes, and eraser tools are available in Drawing and Whiteboards.</p><div class="view-buttons"><button type="button" id="open-drawing">Drawing</button><button type="button" id="open-whiteboards-expansion">Whiteboards</button><button type="button" id="open-quick-draw-expansion">Quick Draw</button></div>`,
   );
   document.getElementById("open-drawing")?.addEventListener("click", () => {
     document.querySelector('.inspector-tab[data-tab="drawing"]')?.click();
@@ -3617,7 +3734,7 @@ function injectContextualPanels() {
   injectPanel(
     "image",
     "Picture Format",
-    `<p>Image insertion, alt text, crop, perspective, shape, shadows, filters, wrapping, resize, and captions are available here.</p><button type="button" id="open-image-editor-expansion">Open Image Editor</button>`,
+    `<h4>Picture Tools</h4><p>Image insertion, alt text, crop, perspective, shape, shadows, filters, wrapping, resize, and captions are available here.</p><div class="view-buttons"><button type="button" id="open-image-editor-expansion">Open Image Editor</button></div>`,
   );
   document
     .getElementById("open-image-editor-expansion")
@@ -3627,7 +3744,7 @@ function injectContextualPanels() {
   injectPanel(
     "table",
     "Table Design",
-    `<p>Table rows, columns, cells, merge/split, header, fill, alignment, and formatting.</p><button type="button" id="open-table-editor-expansion">Open Table Editor</button>`,
+    `<h4>Table Tools</h4><p>Table rows, columns, cells, merge/split, header, fill, alignment, and formatting.</p><div class="view-buttons"><button type="button" id="open-table-editor-expansion">Open Table Editor</button></div>`,
   );
   document
     .getElementById("open-table-editor-expansion")

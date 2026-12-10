@@ -1337,7 +1337,10 @@ function wireToolbar() {
 
 function switchTab(tab) {
   document.querySelectorAll('.inspector-tab').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tab);
+    const active = btn.dataset.tab === tab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+    btn.setAttribute('tabindex', active ? '0' : '-1');
   });
   ['page', 'text', 'image', 'drawing', 'table'].forEach((name) => {
     const panel = document.getElementById(`inspector-${name}`);
@@ -1347,9 +1350,24 @@ function switchTab(tab) {
 }
 
 function wireInspector() {
-  document.querySelectorAll('.inspector-tab').forEach((btn) => {
+  const inspectorTabs = [...document.querySelectorAll('.inspector-tab')];
+  inspectorTabs.forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('keydown', (event) => {
+      const key = event.key;
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
+      event.preventDefault();
+      const current = inspectorTabs.indexOf(btn);
+      let next = current;
+      if (key === 'ArrowLeft') next = (current - 1 + inspectorTabs.length) % inspectorTabs.length;
+      if (key === 'ArrowRight') next = (current + 1) % inspectorTabs.length;
+      if (key === 'Home') next = 0;
+      if (key === 'End') next = inspectorTabs.length - 1;
+      inspectorTabs[next]?.focus();
+      switchTab(inspectorTabs[next]?.dataset.tab || 'page');
+    });
   });
+  switchTab('page');
 
   document.getElementById('text-font').addEventListener('change', (e) => {
     exec('fontName', fontCssForName(e.target.value));

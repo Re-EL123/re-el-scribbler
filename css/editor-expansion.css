@@ -53,6 +53,8 @@
 #command-palette-results { max-height: 55vh; overflow: auto; }
 .command-result { display: flex; flex-direction: column; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #e2e8f0; padding: 0.55rem; }
 .command-result small { color: #64748b; }
+.command-result.active,.command-result[aria-selected="true"] { background: #dbeafe; border-bottom-color: #93c5fd; }
+.command-palette-empty { color: #64748b; padding: 1rem; }
 .find-replace-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; width: 100%; margin-top: 0.35rem; }
 .find-replace-controls input[type="text"] { min-width: 150px; }
 .find-replace-controls .check { display: flex; flex-direction: row; align-items: center; font-size: 0.72rem; }

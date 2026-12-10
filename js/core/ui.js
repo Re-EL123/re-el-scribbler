@@ -82,6 +82,15 @@ function setupSidebarToggles() {
 }
 
 export function initUI() {
+  // Buttons outside forms should never accidentally submit; form submits keep
+  // their explicit type. This also normalizes dynamically supplied markup.
+  document.querySelectorAll('button:not([type]):not(:disabled)').forEach((button) => {
+    if (!button.closest('form')) button.type = 'button';
+  });
+  document.querySelectorAll('button:not([aria-label]):not([aria-labelledby])').forEach((button) => {
+    if (!button.textContent.trim() && button.title) button.setAttribute('aria-label', button.title);
+  });
+  document.documentElement.lang ||= 'en';
   refreshIcons();
   setupSidebarToggles();
   observeIcons();

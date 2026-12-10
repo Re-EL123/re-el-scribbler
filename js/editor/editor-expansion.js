@@ -1,6 +1,8 @@
 // Expanded document features: find/replace, layout, styles, review, references,
 // insertions, tracked changes, command discovery and formatting interoperability.
 
+import { refreshIcons } from "../core/ui.js";
+
 const DEFAULT_LAYOUT = {
   pageSize: "us-letter",
   customWidth: 8.5,
@@ -222,6 +224,7 @@ let references = [];
 let comments = [];
 let revisions = [];
 let commandPalette = null;
+let commandPaletteReturnFocus = null;
 let ribbon = null;
 let formatSource = null;
 let formatPainterOnce = false;
@@ -2349,10 +2352,16 @@ function injectFormattingControls() {
   }
   const group = document.createElement("div");
   group.className = "toolbar-group expansion-format-group";
-  group.innerHTML =
-    '<button class="toolbar-btn" id="format-painter" title="Format Painter" aria-pressed="false">Format Painter</button><button class="toolbar-btn" id="format-painter-lock" title="Sticky Format Painter">Keep</button><button class="toolbar-btn" id="copy-btn" title="Copy">Copy</button><button class="toolbar-btn" id="cut-btn" title="Cut">Cut</button><button class="toolbar-btn" id="paste-btn" title="Paste">Paste</button>';
+  group.innerHTML = `
+    <button type="button" class="toolbar-btn btn-with-icon" id="format-painter" title="Capture and apply formatting" aria-label="Format Painter" aria-pressed="false"><i data-lucide="paint-roller" aria-hidden="true"></i><span class="btn-label">Format Painter</span></button>
+    <button type="button" class="toolbar-btn btn-with-icon" id="format-painter-lock" title="Apply captured formatting repeatedly" aria-label="Keep Format Painter active"><i data-lucide="lock" aria-hidden="true"></i><span class="btn-label">Keep</span></button>
+    <button type="button" class="toolbar-btn btn-with-icon" id="copy-btn" title="Copy selection" aria-label="Copy" aria-keyshortcuts="Control+C Meta+C"><i data-lucide="copy" aria-hidden="true"></i><span class="btn-label">Copy</span></button>
+    <button type="button" class="toolbar-btn btn-with-icon" id="cut-btn" title="Cut selection" aria-label="Cut" aria-keyshortcuts="Control+X Meta+X"><i data-lucide="scissors" aria-hidden="true"></i><span class="btn-label">Cut</span></button>
+    <button type="button" class="toolbar-btn btn-with-icon" id="paste-btn" title="Paste from clipboard" aria-label="Paste" aria-keyshortcuts="Control+V Meta+V"><i data-lucide="clipboard-paste" aria-hidden="true"></i><span class="btn-label">Paste</span></button>
+  `;
   formatting.append(group);
   group.querySelectorAll("button").forEach((button) => button.addEventListener("mousedown", (event) => event.preventDefault()));
+  refreshIcons(group);
   document.getElementById("format-painter")?.addEventListener("click", () => {
     if (formatSource && formatPainterOnce) {
       formatSource = null;
@@ -3693,9 +3702,15 @@ function injectCommandPalette() {
   modal.innerHTML = `<div class="modal-backdrop" data-close="command-palette"></div><div class="modal-content"><h2 id="command-palette-title">Tell Me / Commands</h2><input id="command-palette-input" type="search" placeholder="Type a command…" autocomplete="off"><div id="command-palette-results"></div><p class="inspector-hint">Ctrl/Cmd + Shift + P · Alt + Q</p></div>`;
   document.body.append(modal);
   commandPalette = modal;
-  document
-    .getElementById("command-palette-input")
-    ?.addEventListener("input", renderCommands);
+  const commandInput = document.getElementById("command-palette-input");
+  commandInput?.addEventListener("input", renderCommands);
+  commandInput?.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") { event.preventDefault(); setCommandPaletteActive(commandPaletteActive + 1); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); setCommandPaletteActive(commandPaletteActive - 1); }
+    else if (event.key === "Home") { event.preventDefault(); setCommandPaletteActive(0); }
+    else if (event.key === "End") { event.preventDefault(); setCommandPaletteActive(commandPaletteCommands.length - 1); }
+    else if (event.key === "Enter" && commandPaletteCommands.length) { event.preventDefault(); event.stopPropagation(); runCommand(commandPaletteCommands[commandPaletteActive]); }
+  });
   document
     .querySelector('[data-close="command-palette"]')
     ?.addEventListener("click", closeCommandPalette);
@@ -3703,59 +3718,61 @@ function injectCommandPalette() {
     .querySelector('[data-close="command-palette"]')
     ?.setAttribute("data-close", "command-palette");
 }
+let commandPaletteCommands = [];
+let commandPaletteActive = 0;
+
+function setCommandPaletteActive(index) {
+  if (!commandPaletteCommands.length) return;
+  commandPaletteActive = Math.max(0, Math.min(index, commandPaletteCommands.length - 1));
+  const input = document.getElementById("command-palette-input");
+  input?.setAttribute("aria-activedescendant", `command-palette-result-${commandPaletteActive}`);
+  document.querySelectorAll(".command-result").forEach((button, i) => {
+    const active = i === commandPaletteActive;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+    if (active) button.scrollIntoView({ block: "nearest" });
+  });
+}
+
+async function runCommand(command) {
+  if (!command) return;
+  try { await command.run(); } catch (err) { toast(err?.message || "Command failed", "error"); }
+  try {
+    const previous = JSON.parse(localStorage.getItem("scribbler.recentCommands") || "[]");
+    localStorage.setItem("scribbler.recentCommands", JSON.stringify([command.label, ...previous.filter((item) => item !== command.label)].slice(0, 12)));
+  } catch { /* storage unavailable */ }
+  closeCommandPalette();
+}
+
 function renderCommands() {
   const host = document.getElementById("command-palette-results");
   if (!host) return;
-  const query = (
-    document.getElementById("command-palette-input")?.value || ""
-  ).toLowerCase();
-  const commands = commandList().filter(
-    (command) =>
-      !query ||
-      `${command.label} ${command.keywords || ""}`
-        .toLowerCase()
-        .includes(query),
-  );
+  const query = (document.getElementById("command-palette-input")?.value || "").toLowerCase().trim();
+  const commands = commandList().filter((command) => !query || `${command.label} ${command.keywords || ""}`.toLowerCase().includes(query));
   let recent = [];
-  try {
-    recent = JSON.parse(
-      localStorage.getItem("scribbler.recentCommands") || "[]",
-    );
-  } catch {}
-  void recent;
-  host.innerHTML =
-    commands
-      .slice(0, 80)
-      .map(
-        (command, i) =>
-          `<button type="button" class="command-result" data-command-index="${i}">${escapeHtml(command.label)}<small>${escapeHtml(command.keywords || "")}</small></button>`,
-      )
-      .join("") || "<p>No matching commands.</p>";
-  const filtered = commands.slice(0, 80);
-  host.querySelectorAll("[data-command-index]").forEach((button) =>
-    button.addEventListener("click", () => {
-      const command = filtered[Number(button.dataset.commandIndex)];
-      command?.run();
-      try {
-        const previous = JSON.parse(
-          localStorage.getItem("scribbler.recentCommands") || "[]",
-        );
-        localStorage.setItem(
-          "scribbler.recentCommands",
-          JSON.stringify(
-            [
-              command?.label,
-              ...previous.filter((x) => x !== command?.label),
-            ].slice(0, 12),
-          ),
-        );
-      } catch {}
-      closeCommandPalette();
-    }),
-  );
+  try { recent = JSON.parse(localStorage.getItem("scribbler.recentCommands") || "[]"); } catch { /* ignore */ }
+  const ordered = query ? commands : [...commands].sort((a, b) => {
+    const ai = recent.indexOf(a.label); const bi = recent.indexOf(b.label);
+    if (ai === -1 && bi === -1) return 0; if (ai === -1) return 1; if (bi === -1) return -1; return ai - bi;
+  });
+  commandPaletteCommands = ordered.slice(0, 80);
+  commandPaletteActive = 0;
+  host.innerHTML = commandPaletteCommands.length ? commandPaletteCommands.map((command, i) => `
+    <button type="button" class="command-result" id="command-palette-result-${i}" role="option" aria-selected="${i === 0}" data-command-index="${i}">
+      ${escapeHtml(command.label)}<small>${escapeHtml(command.keywords || "")}${recent.includes(command.label) && !query ? " · recent" : ""}</small>
+    </button>`).join("") : '<p class="command-palette-empty">No matching commands. Try another word.</p>';
+  host.setAttribute("role", "listbox");
+  const input = document.getElementById("command-palette-input");
+  input?.setAttribute("role", "combobox");
+  input?.setAttribute("aria-controls", "command-palette-results");
+  input?.setAttribute("aria-expanded", "true");
+  host.querySelectorAll("[data-command-index]").forEach((button) => button.addEventListener("click", () => runCommand(commandPaletteCommands[Number(button.dataset.commandIndex)])));
+  if (commandPaletteCommands.length) setCommandPaletteActive(0);
+  else input?.removeAttribute("aria-activedescendant");
 }
 function openCommandPalette() {
   if (!commandPalette) return;
+  commandPaletteReturnFocus = document.activeElement;
   commandPalette.style.display = "flex";
   commandPalette.removeAttribute("aria-hidden");
   renderCommands();
@@ -3766,6 +3783,11 @@ function closeCommandPalette() {
   if (!commandPalette) return;
   commandPalette.style.display = "none";
   commandPalette.setAttribute("aria-hidden", "true");
+  document.getElementById("command-palette-input")?.setAttribute("aria-expanded", "false");
+  const returnFocus = commandPaletteReturnFocus;
+  commandPaletteReturnFocus = null;
+  const anotherModalOpen = [...document.querySelectorAll(".modal")].some((modal) => modal !== commandPalette && modal.style.display === "flex");
+  if (returnFocus?.isConnected && !anotherModalOpen) returnFocus.focus();
 }
 function showRibbonCustomization() {
   let modal = document.getElementById("ribbon-customization");

@@ -18,10 +18,13 @@ export function toast(message, type = 'info', duration = 3200) {
 
   const el = document.createElement('div');
   el.className = `toast ${type}`;
+  el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  el.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
+  el.setAttribute('aria-atomic', 'true');
   el.innerHTML = `
     <i data-lucide="${TYPE_ICONS[type] || 'info'}" class="toast-icon" aria-hidden="true"></i>
     <span class="toast-message">${escapeHtml(String(message))}</span>
-    <button class="toast-close" aria-label="Close">×</button>
+    <button type="button" class="toast-close" aria-label="Close notification" title="Close">×</button>
   `;
   createIcons({ root: el, attrs: { 'aria-hidden': 'true' } });
   const close = () => {

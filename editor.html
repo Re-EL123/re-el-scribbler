@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="css/image-editor.css">
   <link rel="stylesheet" href="css/table-editor.css">
   <link rel="stylesheet" href="css/editor-expansion.css">
+  <link rel="stylesheet" href="css/ui-polish.css">
   <link rel="modulepreload" href="js/core/ui.js">
   <link rel="modulepreload" href="vendor/lucide-subset.js">
 </head>
@@ -300,12 +301,12 @@
       </section>
 
       <aside class="properties-inspector">
-        <div class="inspector-tabs">
-          <button class="inspector-tab active" data-tab="page"><i data-lucide="layout-template"></i> Page</button>
-          <button class="inspector-tab" data-tab="text"><i data-lucide="type"></i> Text</button>
-          <button class="inspector-tab" data-tab="image"><i data-lucide="image"></i> Image</button>
-          <button class="inspector-tab" data-tab="drawing"><i data-lucide="pen-tool"></i> Drawing</button>
-          <button class="inspector-tab" data-tab="table"><i data-lucide="table-2"></i> Table</button>
+        <div class="inspector-tabs" role="tablist" aria-label="Document inspector">
+          <button type="button" class="inspector-tab active" data-tab="page" role="tab" aria-selected="true" aria-controls="inspector-page"><i data-lucide="layout-template" aria-hidden="true"></i> Page</button>
+          <button type="button" class="inspector-tab" data-tab="text" role="tab" aria-selected="false" aria-controls="inspector-text"><i data-lucide="type" aria-hidden="true"></i> Text</button>
+          <button type="button" class="inspector-tab" data-tab="image" role="tab" aria-selected="false" aria-controls="inspector-image"><i data-lucide="image" aria-hidden="true"></i> Image</button>
+          <button type="button" class="inspector-tab" data-tab="drawing" role="tab" aria-selected="false" aria-controls="inspector-drawing"><i data-lucide="pen-tool" aria-hidden="true"></i> Drawing</button>
+          <button type="button" class="inspector-tab" data-tab="table" role="tab" aria-selected="false" aria-controls="inspector-table"><i data-lucide="table" aria-hidden="true"></i> Table</button>
         </div>
         <div class="inspector-content" id="inspector-page">
           <h4><i data-lucide="layout-template"></i> Page Settings</h4>

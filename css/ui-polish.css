@@ -179,3 +179,70 @@ label { line-height: 1.35; }
 @media print {
   .no-print, .command-palette, .toast-container { display: none !important; }
 }
+
+/* ---------- Universal disabled / greyed-out commands ---------- */
+button:disabled,
+button[aria-disabled="true"],
+button.is-disabled,
+button.disabled,
+button.inactive,
+[role="button"][aria-disabled="true"],
+[role="button"].is-disabled,
+[role="button"].disabled,
+[role="button"].inactive,
+.media-handle[aria-disabled="true"],
+.media-handle.is-disabled,
+.media-handle.disabled,
+.media-handle.inactive,
+.media-inline-toolbar[aria-disabled="true"],
+.media-inline-toolbar.is-disabled,
+.media-inline-toolbar.disabled,
+.media-inline-toolbar.inactive,
+.split-button[aria-disabled="true"],
+.split-button.is-disabled,
+.split-button.disabled,
+.split-button.inactive {
+  opacity: 0.45 !important;
+  filter: grayscale(1) !important;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+}
+button:disabled *,
+button[aria-disabled="true"] *,
+button.is-disabled *,
+button.disabled *,
+button.inactive *,
+[role="button"][aria-disabled="true"] *,
+.media-handle[aria-disabled="true"] * { pointer-events: none !important; }
+button:disabled:hover,
+button:disabled:active,
+button:disabled:focus,
+button[aria-disabled="true"]:hover,
+button[aria-disabled="true"]:active,
+button[aria-disabled="true"]:focus,
+button.is-disabled:hover,
+button.is-disabled:active,
+button.is-disabled:focus,
+button.disabled:hover,
+button.disabled:active,
+button.disabled:focus,
+button.inactive:hover,
+button.inactive:active,
+button.inactive:focus,
+[role="button"][aria-disabled="true"]:hover,
+[role="button"][aria-disabled="true"]:active,
+[role="button"][aria-disabled="true"]:focus,
+.media-handle[aria-disabled="true"]:hover,
+.media-handle[aria-disabled="true"]:active,
+.media-handle.is-disabled:hover,
+.media-handle.disabled:hover,
+.media-handle.inactive:hover,
+.media-inline-toolbar[aria-disabled="true"]:hover,
+.split-button[aria-disabled="true"]:hover,
+.split-button[aria-disabled="true"]:active { transform: none !important; }
+button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled):not(.disabled):not(.inactive) { cursor: pointer; }
+button:disabled .keytip,
+button[aria-disabled="true"] .keytip,
+button.is-disabled .keytip,
+button.disabled .keytip,
+button.inactive .keytip { display: none !important; }

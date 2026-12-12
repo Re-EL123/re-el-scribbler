@@ -1,5 +1,6 @@
 import { initDrawing } from './drawing-engine.js';
 import { refreshIcons } from '../core/ui.js';
+import { isButtonDisabled, setButtonDisabled } from '../core/button-disabled.js';
 
 const STORAGE_KEY = 'scribbler.whiteboards';
 
@@ -59,7 +60,7 @@ function persistActive() {
   if (!activeBoard || !engine) return;
   activeBoard.objects = engine.serialize().objects;
   activeBoard.updated_at = new Date().toISOString();
-  saveBoards();
+  saveBoards(); syncWhiteboardState();
 }
 
 function renderBoardList() {
@@ -67,7 +68,7 @@ function renderBoardList() {
   if (!list) return;
   if (!boards.length) {
     list.innerHTML = '<p class="navigator-empty">No whiteboards yet.</p>';
-    return;
+    syncWhiteboardState(); return;
   }
   list.innerHTML = boards.map((board) => `
     <button type="button" class="wb-board-item ${board.id === activeBoard?.id ? 'active' : ''}" data-wb-board="${escapeHtml(board.id)}">
@@ -77,9 +78,9 @@ function renderBoardList() {
     </button>
   `).join('');
   list.querySelectorAll('[data-wb-board]').forEach((button) => {
-    button.addEventListener('click', () => selectBoard(button.dataset.wbBoard));
+    button.addEventListener('click', () => { if (!isButtonDisabled(button)) selectBoard(button.dataset.wbBoard); });
   });
-  refreshIcons(list);
+  refreshIcons(list); syncWhiteboardState();
 }
 
 function setMode(on) {
@@ -103,6 +104,7 @@ function setMode(on) {
   if (on && engine) {
     requestAnimationFrame(() => { selectBoard(activeBoard?.id); });
   }
+  if (engine) syncWhiteboardState();
 }
 
 function insertImage(dataUrl, alt = 'Whiteboard drawing') {
@@ -110,11 +112,44 @@ function insertImage(dataUrl, alt = 'Whiteboard drawing') {
   insertImageCallback(dataUrl, alt);
 }
 
+function setWhiteboardButton(id, disabled) { setButtonDisabled(document.getElementById(id), disabled); }
+
+export function syncWhiteboardState(engineInstance = engine, prefix = 'wb') {
+  const query = (suffix) => document.getElementById(`${prefix}-${suffix}`);
+  const serialized = engineInstance?.serialize?.() || { objects: [], selectedId: null };
+  const objects = Array.isArray(serialized.objects) ? serialized.objects : [];
+  const selectedId = serialized.selectedId || null;
+  const selectedIndex = objects.findIndex((object) => object.id === selectedId);
+  const hasSelection = selectedIndex >= 0 || Boolean(engineInstance?.hasSelection?.());
+  const hasContent = objects.length > 0;
+  const canUndo = Boolean(engineInstance?.canUndo?.());
+  const canRedo = Boolean(engineInstance?.canRedo?.());
+  const objectCount = objects.length;
+  const canBringForward = hasSelection && selectedIndex >= 0 && selectedIndex < objectCount - 1;
+  const canSendBackward = hasSelection && selectedIndex > 0;
+  const hasActiveBoard = Boolean(activeBoard);
+  const canInsert = Boolean(engineInstance && hasActiveBoard && (prefix !== 'wb' || insertImageCallback));
+  const setLocal = (suffix, disabled) => { const button = query(suffix); if (button) setButtonDisabled(button, disabled); };
+  setLocal('delete-object', !hasSelection); setLocal('duplicate-object', !hasSelection); setLocal('bring-forward', !canBringForward); setLocal('send-backward', !canSendBackward); setLocal('undo', !canUndo); setLocal('redo', !canRedo); setLocal('clear', !hasContent);
+  if (prefix === 'wb') {
+    setWhiteboardButton('wb-new', false); setWhiteboardButton('wb-duplicate', !hasActiveBoard); setWhiteboardButton('wb-delete', !hasActiveBoard); setWhiteboardButton('wb-rename', !hasActiveBoard);
+    setWhiteboardButton('wb-duplicate-object', !hasSelection); setWhiteboardButton('wb-delete-object', !hasSelection); setWhiteboardButton('wb-bring-forward', !canBringForward); setWhiteboardButton('wb-send-backward', !canSendBackward);
+    setWhiteboardButton('wb-undo', !canUndo); setWhiteboardButton('wb-redo', !canRedo); setWhiteboardButton('wb-clear', !hasContent); setWhiteboardButton('wb-download', !(engineInstance && hasActiveBoard));
+    setWhiteboardButton('wb-insert', !canInsert); setWhiteboardButton('wb-drag', !canInsert); setWhiteboardButton('wb-edit', !hasActiveBoard);
+    const drag = document.getElementById('wb-drag'); if (drag) drag.draggable = Boolean(canInsert); document.querySelectorAll('[data-wb-board]').forEach((button) => setButtonDisabled(button, !hasActiveBoard));
+  } else if (prefix === 'quick') { setLocal('insert', !(insertImageCallback && engineInstance)); }
+  return { hasSelection, hasContent, canUndo, canRedo, canBringForward, canSendBackward, objectCount, hasActiveBoard, canInsert };
+}
+
 function wireDrawingToolbar(engineInstance, prefix) {
   const query = (suffix) => document.getElementById(`${prefix}-${suffix}`);
+  const sync = () => syncWhiteboardState(engineInstance, prefix);
+  const runEnabled = (suffix, callback) => { const button = query(suffix); if (!button || isButtonDisabled(button)) return; callback(); };
   let activeTool = 'pen';
+  engineInstance.setOnSync?.(sync); sync();
   document.querySelectorAll(`[data-${prefix}-tool]`).forEach((button) => {
     button.addEventListener('click', () => {
+      if (isButtonDisabled(button)) return;
       activeTool = button.dataset[`${prefix}Tool`] || 'pen';
       document.querySelectorAll(`[data-${prefix}-tool]`).forEach((item) => item.classList.toggle('active', item === button));
       engineInstance.setTool(activeTool);
@@ -130,13 +165,13 @@ function wireDrawingToolbar(engineInstance, prefix) {
   query('smart')?.addEventListener('change', (event) => engineInstance.setStyle({ smart: event.target.checked }));
   query('grid')?.addEventListener('change', (event) => engineInstance.setStyle({ grid: event.target.checked }));
   query('tolerance')?.addEventListener('input', (event) => engineInstance.setStyle({ tolerance: Number(event.target.value) || 24 }));
-  query('delete-object')?.addEventListener('click', () => engineInstance.deleteSelected());
-  query('duplicate-object')?.addEventListener('click', () => engineInstance.duplicateSelected());
-  query('bring-forward')?.addEventListener('click', () => engineInstance.bringForward());
-  query('send-backward')?.addEventListener('click', () => engineInstance.sendBackward());
-  query('undo')?.addEventListener('click', () => engineInstance.undo());
-  query('redo')?.addEventListener('click', () => engineInstance.redo());
-  query('clear')?.addEventListener('click', () => engineInstance.clear());
+  query('delete-object')?.addEventListener('click', () => runEnabled('delete-object', () => engineInstance.deleteSelected()));
+  query('duplicate-object')?.addEventListener('click', () => runEnabled('duplicate-object', () => engineInstance.duplicateSelected()));
+  query('bring-forward')?.addEventListener('click', () => runEnabled('bring-forward', () => engineInstance.bringForward()));
+  query('send-backward')?.addEventListener('click', () => runEnabled('send-backward', () => engineInstance.sendBackward()));
+  query('undo')?.addEventListener('click', () => runEnabled('undo', () => engineInstance.undo()));
+  query('redo')?.addEventListener('click', () => runEnabled('redo', () => engineInstance.redo()));
+  query('clear')?.addEventListener('click', () => runEnabled('clear', () => engineInstance.clear()));
 }
 
 function downloadPng() {
@@ -164,6 +199,7 @@ export function openQuickDraw() {
     quickWired = true;
     wireDrawingToolbar(quickEngine, 'quick');
     document.getElementById('quick-insert')?.addEventListener('click', () => {
+      if (isButtonDisabled(document.getElementById('quick-insert'))) return;
       insertImage(quickEngine.toDataURL(), 'Quick drawing');
       closeQuickDraw();
     });
@@ -172,7 +208,7 @@ export function openQuickDraw() {
       el.addEventListener('click', closeQuickDraw);
     });
   }
-  document.querySelector('#whiteboard-modal [data-quick-tool="pen"]')?.classList.add('active');
+  document.querySelector('#whiteboard-modal [data-quick-tool="pen"]')?.classList.add('active'); if (quickEngine) syncWhiteboardState(quickEngine, 'quick');
 }
 
 export function closeQuickDraw() {
@@ -196,7 +232,7 @@ export function initWhiteboards({ insertImage: onInsert } = {}) {
   const canvas = document.getElementById('whiteboard-canvas');
   if (canvas) {
     engine = initDrawing(canvas, { color: '#111827', strokeWidth: 3 });
-    engine.restore(activeBoard.strokes || []);
+    engine.restore(activeBoard.objects || activeBoard.strokes || []);
     engine.setOnChange(() => { persistActive(); renderBoardList(); });
     wireDrawingToolbar(engine, 'wb');
   }
@@ -205,8 +241,9 @@ export function initWhiteboards({ insertImage: onInsert } = {}) {
     event.preventDefault();
     openWhiteboards();
   });
-  document.getElementById('wb-new')?.addEventListener('click', () => newBoard());
+  document.getElementById('wb-new')?.addEventListener('click', () => { if (!isButtonDisabled(document.getElementById('wb-new'))) newBoard(); });
   document.getElementById('wb-duplicate')?.addEventListener('click', () => {
+    if (isButtonDisabled(document.getElementById('wb-duplicate'))) return;
     persistActive();
     const source = activeBoard;
     if (!source) return;
@@ -216,6 +253,7 @@ export function initWhiteboards({ insertImage: onInsert } = {}) {
     selectBoard(copy.id);
   });
   document.getElementById('wb-rename')?.addEventListener('click', () => {
+    if (isButtonDisabled(document.getElementById('wb-rename'))) return;
     if (!activeBoard) return;
     const title = window.prompt('Whiteboard title:', activeBoard.title);
     if (!title?.trim()) return;
@@ -225,6 +263,7 @@ export function initWhiteboards({ insertImage: onInsert } = {}) {
     renderBoardList();
   });
   document.getElementById('wb-delete')?.addEventListener('click', () => {
+    if (isButtonDisabled(document.getElementById('wb-delete'))) return;
     if (!activeBoard) return;
     if (!window.confirm(`Delete “${activeBoard.title}”?`)) return;
     boards = boards.filter((board) => board.id !== activeBoard.id);
@@ -234,14 +273,16 @@ export function initWhiteboards({ insertImage: onInsert } = {}) {
     else selectBoard(boards[0].id);
   });
   document.getElementById('wb-insert')?.addEventListener('click', () => {
+    if (isButtonDisabled(document.getElementById('wb-insert'))) return;
     persistActive();
     const dataUrl = engine?.toDataURL();
     const alt = activeBoard?.title || 'Whiteboard';
     closeWhiteboards(); // make the editor visible before restoring/focusing a range
     insertImage(dataUrl, alt);
   });
-  document.getElementById('wb-download')?.addEventListener('click', downloadPng);
+  document.getElementById('wb-download')?.addEventListener('click', () => { if (!isButtonDisabled(document.getElementById('wb-download'))) downloadPng(); });
   document.getElementById('wb-drag')?.addEventListener('dragstart', (event) => {
+    if (isButtonDisabled(document.getElementById('wb-drag'))) { event.preventDefault(); return; }
     if (!engine || !event.dataTransfer) return;
     persistActive();
     const dataUrl = engine.toDataURL();

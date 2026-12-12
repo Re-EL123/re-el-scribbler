@@ -1,6 +1,8 @@
 // Selectable, draggable, resizable media with an inline action toolbar that
 // lives on the page itself (not only in the inspector).
 
+import { isButtonDisabled, setButtonDisabled } from './button-disabled.js';
+
 function wrapTables(node) {
   if (!node) return;
   node.querySelectorAll('table:not([data-wrapped])').forEach((table) => {
@@ -26,6 +28,13 @@ function wrapImages(node) {
   });
 }
 
+function isEditorReadOnly() {
+  const editor = document.getElementById('page-content');
+  return Boolean(document.body?.classList.contains('view-read-mode') || document.body?.classList.contains('protected-view') || editor?.getAttribute('contenteditable') === 'false');
+}
+
+function notifyRenderState() { document.dispatchEvent(new Event('selectionchange')); }
+
 export function initMediaManager(root, opts = {}) {
   if (!root) return;
   wrapTables(root);
@@ -39,6 +48,7 @@ export function initMediaManager(root, opts = {}) {
   root.addEventListener('click', (event) => {
     if (event.target.closest('.media-action, .media-handle.remove')) return;
     const wrapper = event.target.closest('.media-wrapper');
+    if (isEditorReadOnly()) { clearSelection(); return; }
     if (wrapper) {
       select(wrapper);
       return;
@@ -59,6 +69,7 @@ export function initMediaManager(root, opts = {}) {
 
   document.addEventListener('keydown', (event) => {
     if (!selected) return;
+    if (isEditorReadOnly()) { event.preventDefault(); clearSelection(); return; }
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       removeSelected();
@@ -70,25 +81,26 @@ export function initMediaManager(root, opts = {}) {
   });
 
   function select(wrapper) {
+    if (isEditorReadOnly() || !wrapper) { clearSelection(); return; }
     clearSelection();
     selected = wrapper;
     selected.classList.add('selected');
     makeHandles(selected);
-    makeToolbar(selected);
+    makeToolbar(selected); notifyRenderState();
   }
 
   function clearSelection() {
     if (!selected) return;
     selected.classList.remove('selected');
     selected.querySelectorAll('.media-handle, .media-inline-toolbar').forEach((node) => node.remove());
-    selected = null;
+    selected = null; notifyRenderState();
   }
 
   function removeSelected() {
-    if (!selected || !selected.parentNode) return;
+    if (isEditorReadOnly() || !selected || !selected.parentNode) return;
     selected.parentNode.removeChild(selected);
     selected = null;
-    onChange?.('remove');
+    onChange?.('remove'); notifyRenderState();
   }
 
   function makeToolbar(wrapper) {
@@ -117,7 +129,7 @@ export function initMediaManager(root, opts = {}) {
     ).join('');
     toolbar.addEventListener('click', (event) => {
       const button = event.target.closest('[data-media-action]');
-      if (!button) return;
+      if (!button || isButtonDisabled(button) || isEditorReadOnly()) return;
       event.stopPropagation();
       onAction?.(button.dataset.mediaAction, wrapper);
     });
@@ -139,12 +151,15 @@ export function initMediaManager(root, opts = {}) {
     remove.style.left = '50%';
     remove.style.top = '-20px';
     remove.style.marginTop = '-16px';
-    remove.addEventListener('click', (event) => { event.stopPropagation(); removeSelected(); });
+    remove.setAttribute('aria-label', remove.title);
+    remove.addEventListener('click', (event) => { event.stopPropagation(); if (!isButtonDisabled(remove) && !isEditorReadOnly()) removeSelected(); });
     wrapper.appendChild(remove);
   }
 
   function startDrag(event) {
     if (event.target.closest('.media-action')) return;
+    if (isEditorReadOnly()) { event.preventDefault?.(); clearSelection(); return; }
+    if (isButtonDisabled(event.target.closest?.('.media-handle,button,[role="button"]'))) { event.preventDefault?.(); return; }
     const handle = event.target.closest('.media-handle');
     const wrapper = event.target.closest('.media-wrapper');
     if (handle?.classList.contains('remove')) return;
@@ -171,6 +186,7 @@ export function initMediaManager(root, opts = {}) {
   }
 
   function drag(event) {
+    if (isEditorReadOnly()) { endDrag(); return; }
     if (!dragging || !resizing) return;
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
@@ -198,7 +214,7 @@ export function initMediaManager(root, opts = {}) {
   function endDrag() {
     if (dragging) {
       dragging.classList.remove('dragging');
-      onChange?.('transform');
+      if (!isEditorReadOnly()) onChange?.('transform');
     }
     dragging = null;
     resizing = null;
@@ -207,7 +223,9 @@ export function initMediaManager(root, opts = {}) {
   return {
     select,
     clearSelection,
-    refresh() { wrapTables(root); wrapImages(root); },
+    removeSelected,
+    render() { wrapTables(root); wrapImages(root); notifyRenderState(); },
+    refresh() { wrapTables(root); wrapImages(root); notifyRenderState(); },
     get selected() { return selected; }
   };
 }

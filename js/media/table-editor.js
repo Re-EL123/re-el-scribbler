@@ -2,6 +2,7 @@
 // header styling and table deletion.
 
 import { refreshIcons } from '../core/ui.js';
+import { isButtonDisabled, setButtonDisabled } from '../core/button-disabled.js';
 
 let modal = null;
 let createModal = null;
@@ -15,9 +16,76 @@ let clickHandler = null;
 
 function el(id) { return document.getElementById(id); }
 
-function cellsIn(row) { return [...row.children].filter((cell) => /^(TD|TH)$/.test(cell.tagName)); }
-function rowsIn(target) { return [...target.rows]; }
-function colCount(target) { return Math.max(0, ...rowsIn(target).map((row) => cellsIn(row).length)); }
+function cellsIn(row) { return [...(row?.children || [])].filter((cell) => /^(TD|TH)$/.test(cell.tagName)); }
+function rowsIn(target) { return [...(target?.rows || [])]; }
+function colCount(target) { return target ? Math.max(0, ...rowsIn(target).map((row) => cellsIn(row).length)) : 0; }
+
+function selectedCellAt() {
+  if (!table || !selectedCell) return null;
+  return cellAt(selectedCell.row, selectedCell.col);
+}
+
+function mergeTargetRight() {
+  const cell = selectedCellAt();
+  const next = cell?.nextElementSibling;
+  return Boolean(cell && next && /^(TD|TH)$/.test(next.tagName));
+}
+
+function mergeTargetDown() {
+  if (!table || !selectedCell) return false;
+  const below = rowsIn(table)[selectedCell.row + 1];
+  const cell = selectedCellAt();
+  const target = below ? cellsIn(below)[selectedCell.col] : null;
+  return Boolean(cell && target);
+}
+
+function setTableButton(id, disabled) { setButtonDisabled(el(id), disabled); }
+
+export function syncTableEditorState() {
+  const hasTable = Boolean(table?.isConnected);
+  const cell = selectedCellAt();
+  const hasCell = Boolean(cell);
+  const rows = rowsIn(table).length;
+  const cols = colCount(table);
+  // Selection and structural applicability are derived from the current cell.
+  const oneRow = rows <= 1;
+  const oneColumn = cols <= 1;
+  const noCell = !hasCell;
+  const noMergeRight = !mergeTargetRight();
+  const noMergeDown = !mergeTargetDown();
+  const noSplitSpan = !((cell?.colSpan || 1) > 1 || (cell?.rowSpan || 1) > 1);
+  const firstRow = rowsIn(table)[0];
+  const existingHeader = Boolean(cellsIn(firstRow)[0]?.tagName === 'TH');
+  const noTable = !hasTable;
+  const cellDisabled = noCell || noTable;
+
+  ['table-row-above', 'table-row-below', 'table-col-left', 'table-col-right'].forEach((id) => setTableButton(id, cellDisabled));
+  setTableButton('table-row-delete', cellDisabled || oneRow);
+  setTableButton('table-col-delete', cellDisabled || oneColumn);
+  setTableButton('table-cell-clear', cellDisabled);
+  setTableButton('table-cell-delete', cellDisabled);
+  setTableButton('table-merge-right', cellDisabled || noMergeRight);
+  setTableButton('table-merge-down', cellDisabled || noMergeDown);
+  setTableButton('table-split', cellDisabled || noSplitSpan);
+  setTableButton('table-add-header', noTable || existingHeader || !firstRow || !cellsIn(firstRow).length);
+  ['table-align-left', 'table-align-center', 'table-align-right', 'table-bold'].forEach((id) => setTableButton(id, cellDisabled));
+  setTableButton('table-delete', noTable);
+  setTableButton('table-editor-apply', noTable);
+  setTableButton('table-editor-cancel', false);
+  if (el('table-editor-modal')?.querySelector('[data-close="table-editor-modal"]')) {
+    const close = el('table-editor-modal').querySelector('[data-close="table-editor-modal"]'); setButtonDisabled(close, false);
+  }
+  if (el('table-editor-modal')?.querySelector('.modal-close')) {
+    const close = el('table-editor-modal').querySelector('.modal-close'); setButtonDisabled(close, false);
+  }
+  setTableButton('table-create', !onInsert);
+  setTableButton('table-create-cancel', false);
+  if (el('table-create-modal')?.querySelector('[data-close="table-create-modal"]')) {
+    const close = el('table-create-modal').querySelector('[data-close="table-create-modal"]'); setButtonDisabled(close, false);
+  }
+  // Context checks used by test and render hooks; avoids relying on visual selection alone.
+  return { hasTable, hasCell, rows, cols, canDeleteRow: !cellDisabled && !oneRow, canDeleteColumn: !cellDisabled && !oneColumn, canMergeRight: !cellDisabled && !noMergeRight, canMergeDown: !cellDisabled && !noMergeDown, canSplitCell: !cellDisabled && !noSplitSpan, existingHeader };
+}
 
 function info() {
   const rows = rowsIn(table).length;
@@ -32,12 +100,12 @@ function info() {
 
 function selectCell(cell) {
   document.querySelectorAll('#table-editor-preview td, #table-editor-preview th').forEach((item) => item.classList.remove('selected'));
-  if (!cell) { selectedCell = null; info(); return; }
+  if (!cell) { selectedCell = null; info(); syncTableEditorState(); return; }
   cell.classList.add('selected');
   const row = cell.parentElement;
   const previewRows = [...(cell.closest('table')?.rows || [])];
   selectedCell = { row: previewRows.indexOf(row), col: cellsIn(row).indexOf(cell) };
-  info();
+  info(); syncTableEditorState();
 }
 
 function cellAt(rowIndex, colIndex) {
@@ -61,7 +129,7 @@ function preview() {
   const targetRow = selectedCell?.row ?? 0;
   const targetCol = selectedCell?.col ?? 0;
   selectCell(cellsIn(rowsIn(clone)[targetRow] || rowsIn(clone)[0] || [])[targetCol] || null);
-  info();
+  info(); syncTableEditorState();
 }
 
 function changed() {
@@ -152,7 +220,7 @@ function deleteCell() {
 function mergeRight() {
   const cell = cellAt(selectedCell?.row, selectedCell?.col);
   const next = cell?.nextElementSibling;
-  if (!cell || !next) return;
+  if (!cell || !next || !/^(TD|TH)$/.test(next.tagName)) return;
   const span = (cell.colSpan || 1) + (next.colSpan || 1);
   cell.colSpan = span;
   cell.innerHTML = `${cell.innerHTML === '&nbsp;' ? '' : cell.innerHTML}${next.innerHTML === '&nbsp;' ? '' : next.innerHTML}` || '&nbsp;';
@@ -258,7 +326,7 @@ function wireOnce() {
   };
   Object.entries(actions).forEach(([id, fn]) => {
     el(id)?.addEventListener('click', (event) => {
-      if (!table) return;
+      if (!table || isButtonDisabled(el(id))) return;
       fn(event);
     });
   });
@@ -310,6 +378,7 @@ export function openTableEditor(tableElement, { onChange: cb } = {}) {
   modal.removeAttribute('aria-hidden');
   preview();
   refreshIcons(modal);
+  syncTableEditorState();
 }
 
 export function closeTableEditor() {
@@ -322,6 +391,7 @@ export function closeTableEditor() {
   table = null;
   selectedCell = null;
   originalNode = null;
+  syncTableEditorState();
 }
 
 export function openTableCreate({ insert: cb } = {}) {
@@ -361,6 +431,7 @@ export function applyTableAction(tableElement, action) {
   };
   actions[action]?.();
   if (table !== null) { table = previousTable; selectedCell = previousCell; }
+  syncTableEditorState();
   if (onChange) onChange();
 }
 

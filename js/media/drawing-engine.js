@@ -235,6 +235,7 @@ export function initDrawing(canvasEl, opts = {}) {
   let selectedId = null;
   let drag = null;
   let onChange = opts.onChange || null;
+  let onSync = opts.onSync || null;
   let tool = opts.tool || 'pen';
   let style = {
     color: opts.color || '#111827',
@@ -247,7 +248,8 @@ export function initDrawing(canvasEl, opts = {}) {
     grid: false
   };
 
-  function emit() { if (onChange) onChange(serialize()); }
+  function emit() { if (onChange) onChange(serialize()); if (onSync) onSync(); }
+  function syncState() { if (onSync) onSync(); }
   function pos(event) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -310,6 +312,7 @@ export function initDrawing(canvasEl, opts = {}) {
       });
       ctx.restore();
     }
+    if (onSync) onSync();
   }
 
   function push(obj) {
@@ -538,7 +541,7 @@ export function initDrawing(canvasEl, opts = {}) {
   }
 
   return {
-    setTool(next) { tool = next || 'pen'; selectedId = null; render(); },
+    setTool(next) { tool = next || 'pen'; selectedId = null; render(); syncState(); },
     setStyle(patch = {}) { style = { ...style, ...patch }; render(); },
     getTool: () => tool,
     serialize,
@@ -547,18 +550,18 @@ export function initDrawing(canvasEl, opts = {}) {
       if (!objects.length) return;
       redoStack.push(objects.pop());
       selectedId = null;
-      render(); emit();
+      render(); emit(); syncState();
     },
     redo() {
       if (!redoStack.length) return;
       objects.push(redoStack.pop());
-      render(); emit();
+      render(); emit(); syncState();
     },
-    clear() { if (!objects.length) return; objects = []; redoStack = []; selectedId = null; render(); emit(); },
+    clear() { if (!objects.length) return; objects = []; redoStack = []; selectedId = null; render(); emit(); syncState(); },
     deleteSelected() {
       if (!selectedId) return;
       objects = objects.filter((obj) => obj.id !== selectedId);
-      selectedId = null; render(); emit();
+      selectedId = null; render(); emit(); syncState();
     },
     duplicateSelected() {
       const obj = selected();
@@ -570,27 +573,30 @@ export function initDrawing(canvasEl, opts = {}) {
       if (copy.dataUrl) loadImage(copy.dataUrl).then((image) => { copy._image = image; render(); }).catch(() => {});
       objects.push(copy);
       selectedId = copy.id;
-      render(); emit();
+      render(); emit(); syncState();
     },
     bringForward() {
       const index = objects.findIndex((obj) => obj.id === selectedId);
       if (index < 0 || index >= objects.length - 1) return;
       const [obj] = objects.splice(index, 1);
       objects.push(obj);
-      render(); emit();
+      render(); emit(); syncState();
     },
     sendBackward() {
       const index = objects.findIndex((obj) => obj.id === selectedId);
       if (index <= 0) return;
       const [obj] = objects.splice(index, 1);
       objects.unshift(obj);
-      render(); emit();
+      render(); emit(); syncState();
     },
+    select(id) { selectedId = objects.some((obj) => obj.id === id) ? id : null; render(); syncState(); },
+    clearSelection() { selectedId = null; render(); syncState(); },
     toDataURL() { render(); return canvas.toDataURL('image/png'); },
-    canUndo: () => objects.length > 0,
+    canUndo: () => objects.length > 0, // current implementation can undo any appended object
     canRedo: () => redoStack.length > 0,
     hasSelection: () => Boolean(selectedId),
     setOnChange(fn) { onChange = fn; },
+    setOnSync(fn) { onSync = fn || null; syncState(); },
     destroy() {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);

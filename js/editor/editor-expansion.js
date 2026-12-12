@@ -2,6 +2,7 @@
 // insertions, tracked changes, command discovery and formatting interoperability.
 
 import { refreshIcons } from "../core/ui.js";
+import { isButtonDisabled, setButtonDisabled } from "../core/button-disabled.js";
 
 const DEFAULT_LAYOUT = {
   pageSize: "us-letter",
@@ -295,7 +296,7 @@ function currentUserName() {
 
 function insertAtCursor(html) {
   const target = editor();
-  if (!target) return;
+  if (!target || isEditorReadOnly()) return;
   target.focus();
   const sel = window.getSelection();
   let range;
@@ -660,6 +661,7 @@ function sanitizeCapture(style, keys) {
 }
 
 function captureFormatting() {
+  if (isEditorReadOnly()) return;
   const block = currentBlock();
   const inlineTarget = document.activeElement; // selection is checked independently
   const sel = window.getSelection();
@@ -701,6 +703,7 @@ function captureFormatting() {
 }
 
 function applyCapturedFormatting() {
+  if (isEditorReadOnly()) return;
   const sel = window.getSelection();
   if (!formatSource || !sel?.rangeCount || sel.isCollapsed) {
     toast("Select a destination first.", "warning");
@@ -724,6 +727,7 @@ function pasteClipboard(mode = "text-only") {
   return pasteClipboardMode(mode);
 }
 async function pasteClipboardMode(mode = "text-only") {
+  if (isEditorReadOnly()) return;
   try {
     let html = "";
     let text = "";
@@ -752,10 +756,8 @@ async function pasteClipboardMode(mode = "text-only") {
       );
     else insertAtCursor(html || escapeHtml(text).replace(/\n/g, "<br>"));
   } catch (err) {
-    toast(
-      err.message || "Clipboard access was blocked by your browser.",
-      "error",
-    );
+    if (err?.name === "NotAllowedError" || err?.name === "SecurityError") { clipboardPermissionDenied = true; clipboardPermissionState = "denied"; renderRibbonState(); }
+    toast(err.message || "Clipboard access was blocked by your browser.", "error");
   }
 }
 
@@ -786,7 +788,9 @@ function stripMergeFormatting(html, matchDestination = false) {
 }
 
 function copySelection(action = "copy") {
-  document.execCommand(action);
+  if (action === "cut" && isEditorReadOnly()) return false;
+  if (!hasSelection()) return false;
+  return Boolean(document.execCommand(action));
 }
 function insertSymbol(symbol) {
   insertAtCursor(escapeHtml(symbol));
@@ -1358,6 +1362,7 @@ function renderReferences() {
         )
         .join("")
     : '<p class="inspector-hint">No references yet.</p>';
+  renderRibbonState();
 }
 
 async function loadReferences() {
@@ -1484,6 +1489,7 @@ function renderComments() {
         })
         .join("")
     : '<p class="inspector-hint">No comments in this view.</p>';
+  renderRibbonState();
 }
 
 async function loadComments() {
@@ -1499,6 +1505,7 @@ async function loadComments() {
   }
 }
 async function addComment() {
+  if (isEditorReadOnly()) return;
   const input = document.getElementById("comment-input");
   const content = input?.value.trim();
   if (!content) {
@@ -1595,6 +1602,7 @@ function renderReview() {
         )
         .join("")
     : '<p class="inspector-hint">No tracked changes.</p>';
+  renderRibbonState();
 }
 
 function unwrapNode(node) {
@@ -1610,6 +1618,7 @@ function restoreFragment(html) {
 }
 
 function acceptChange(node, action = "accept") {
+  if (isEditorReadOnly()) return;
   if (!node) return;
   const type = node.dataset.change || "insertion";
   if (action === "accept") {
@@ -1756,6 +1765,7 @@ function markDeletion(direction = "backward") {
 }
 
 function applyTrackedFormatting(command, value = null) {
+  if (isEditorReadOnly()) return;
   const target = editor();
   if (!target) return;
   const sel = window.getSelection();
@@ -1962,8 +1972,10 @@ async function renderVersionHistory() {
           )
           .join("")
       : '<p class="inspector-hint">No saved versions yet.</p>';
+    renderRibbonState();
   } catch (err) {
     toast(err.message || "Could not load versions", "error");
+    renderRibbonState();
   }
 }
 async function createVersion(label = "") {
@@ -2051,6 +2063,7 @@ function renderNamedStyles() {
         )
         .join("");
   }
+  renderRibbonState();
 }
 function renderThemes() {
   const host = document.getElementById("theme-list");
@@ -2062,8 +2075,10 @@ function renderThemes() {
         `<button type="button" class="theme-card ${currentLayout.theme === theme.id ? "active" : ""}" data-theme-id="${escapeHtml(theme.id)}"><span class="theme-swatch" style="background:${escapeHtml(theme.pageColor || "#fff")};color:${escapeHtml(theme.accent || "#000")}">Aa</span><strong>${escapeHtml(theme.name)}</strong></button>`,
     )
     .join("");
+  renderRibbonState();
 }
 function applyNamedStyle(id, modify = false) {
+  if (isEditorReadOnly()) return;
   const style = (currentLayout.namedStyles || []).find(
     (item) => item.id === id,
   );
@@ -2513,23 +2528,306 @@ function applyScreenTips(root = document) {
   });
 }
 
+function isEditorReadOnly() {
+  const target = editor();
+  return Boolean(
+    document.body?.classList.contains("view-read-mode") ||
+    document.body?.classList.contains("protected-view") ||
+    target?.getAttribute("contenteditable") === "false" ||
+    target?.getAttribute("aria-readonly") === "true"
+  );
+}
+
+function nodeWithinEditor(node) {
+  const target = editor();
+  if (!target || !node) return false;
+  if (node === target) return true;
+  const element = node.nodeType === 1 ? node : node.parentElement;
+  return Boolean(element && (element === target || target.contains(element)));
+}
+
+function hasSelection() {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  const range = selection.getRangeAt(0);
+  if (range.collapsed) return false;
+  if (nodeWithinEditor(range.commonAncestorContainer)) return true;
+  return nodeWithinEditor(range.startContainer) && nodeWithinEditor(range.endContainer);
+}
+
+function hasInsertionPoint() {
+  const target = editor();
+  if (!target) return false;
+  if (document.activeElement === target) return true;
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return false;
+  const range = selection.getRangeAt(0);
+  return nodeWithinEditor(range.startContainer) && nodeWithinEditor(range.endContainer);
+}
+
+function strictCurrentBlock() {
+  const target = editor();
+  const selection = window.getSelection();
+  let node = selection?.anchorNode || document.activeElement;
+  if (node?.nodeType === 3) node = node.parentElement;
+  if (!node || node === target || !nodeWithinEditor(node)) return null;
+  const block = node.closest?.("p,h1,h2,h3,h4,h5,h6,blockquote,pre,li,td,th,div,figcaption") || null;
+  return block && block !== target && target?.contains(block) ? block : null;
+}
+
+function hasImage() {
+  const target = editor();
+  if (!target) return false;
+  const selection = window.getSelection();
+  let node = selection?.anchorNode || document.activeElement;
+  if (node?.nodeType === 3) node = node.parentElement;
+  return Boolean(
+    node?.closest?.("img") && target.contains(node.closest("img")) ||
+    document.querySelector("#page-content img.selected,#page-content .media-wrapper.selected img,#page-content .selected img") ||
+    (document.activeElement?.tagName === "IMG" && target.contains(document.activeElement))
+  );
+}
+
+function hasTable() {
+  const target = editor();
+  if (!target) return false;
+  const selection = window.getSelection();
+  let node = selection?.anchorNode || document.activeElement;
+  if (node?.nodeType === 3) node = node.parentElement;
+  return Boolean(
+    node?.closest?.("table") && target.contains(node.closest("table")) ||
+    document.querySelector("#page-content table.selected,#page-content .media-wrapper.selected table") ||
+    strictCurrentBlock()?.closest?.("table")
+  );
+}
+
+function hasChanges() { return Boolean(editor()?.querySelector("[data-change]")); }
+
+const NON_EDITING_BUTTON_IDS = new Set([
+  "copy-btn", "search-btn", "search-prev", "search-next", "search-close", "replace-input",
+  "view-print-layout", "view-read-mode", "view-web-layout", "view-draft", "view-outline", "view-navigation", "view-ruler", "view-split", "view-new-window",
+  "zoom-out", "zoom-in", "zoom-100", "zoom-page-width", "zoom-one-page", "zoom-two-pages", "zoom-range",
+  "print", "print-btn", "file-print", "export", "export-btn", "file-export", "preview", "preview-btn", "preview-print", "preview-download",
+  "file-new", "file-open", "file-save", "file-save-as", "file-options", "editor-new-book-btn",
+  "help-shortcuts", "help-guide", "help-support", "help-feedback", "shortcuts-btn",
+  "image-editor-cancel", "image-editor-close", "table-editor-cancel", "table-create-cancel", "quick-close", "image-crop-cancel",
+  "run-accessibility", "update-word-count", "refresh-versions", "refresh-references", "refresh-recipients",
+  "proofread-status", "proofread-split-toggle", "proofread-spell-check", "proofread-grammar-check", "proofread-full-check", "proofread-clarity", "spell-toggle-btn",
+  "ribbon-collapse", "ribbon-display-options", "ribbon-customize", "ribbon-customization-close", "ribbon-reset", "ribbon-show-all",
+  "document-navigation", "nav-heading", "render-document-navigation",
+]);
+const NON_EDITING_BUTTON_CLASSES = ["nav-heading", "nav-item", "chapter-item", "wb-board-item", "toast-close", "modal-close"];
+const EDITING_BUTTON_IDS = new Set([
+  "format-painter", "format-painter-lock", "cut-btn", "paste-btn", "paste-split-toggle", "paste-special",
+  "bold-btn", "italic-btn", "underline-btn", "strike-btn", "code-btn", "sub-btn", "sup-btn", "link-btn", "clear-format-btn", "outdent-btn", "indent-btn",
+  "align-left", "align-center", "align-right", "align-justify", "bullets", "numbers", "insert-image", "insert-drawing", "insert-table",
+  "insert-shape-btn", "apply-shape-style", "insert-chart", "insert-equation", "insert-symbol", "insert-page-number", "insert-page-count", "insert-page-number-caption",
+  "insert-header", "insert-footer", "apply-image-alt", "image-decorative", "insert-image-caption", "apply-object-wrapping", "insert-figure-caption", "word-import",
+  "insert-toc", "refresh-toc", "refresh-cross-refs", "insert-footnote", "insert-endnote", "insert-caption-figure", "insert-caption-table", "insert-caption-equation", "insert-table-of-figures", "insert-table-of-tables", "insert-table-of-equations",
+  "insert-bookmark", "insert-cross-ref", "insert-citation", "add-reference", "delete-reference", "insert-bibliography", "insert-index-entry", "insert-index",
+  "create-named-style", "apply-named-style", "modify-named-style", "reset-named-style", "delete-named-style", "apply-paragraph-spacing", "apply-line-spacing", "apply-accent-color",
+  "create-theme", "delete-theme", "reset-theme", "document-theme", "page-color", "document-accent-color",
+  "add-comment", "track-changes-toggle", "accept-change", "reject-change", "accept-all-changes", "reject-all-changes", "save-version", "restore",
+  "insert-merge-field", "preview-recipient", "finish-mail-merge", "insert-section", "insert-shape", "insert-image-caption", "insert-figure-caption",
+  "image-insert-url", "draw-insert", "draw-clear", "open-drawing", "open-quick-draw-expansion", "open-whiteboards-expansion", "open-image-editor-expansion", "open-table-editor-expansion",
+]);
+const EDITING_DATA_ATTRIBUTES = ["data-paste-mode", "data-break", "data-style-preview", "data-preview-color", "data-preview-highlight", "data-style-action", "data-theme-id", "data-shape", "data-symbol", "data-change-action", "data-comment-action", "data-version-action", "data-ref-action"];
+
+function isEditingButton(button) {
+  if (!button) return false;
+  const id = button.id || "";
+  if (NON_EDITING_BUTTON_IDS.has(id)) return false;
+  if (id === "copy-btn" || id === "view-read-mode" || id === "view-print-layout") return false;
+  if (id.startsWith("view-") || id.startsWith("file-") || id.startsWith("help-") || id.startsWith("zoom-") || id.startsWith("print") || id.startsWith("export")) return false;
+  if (NON_EDITING_BUTTON_CLASSES.some((className) => button.classList?.contains(className))) return false;
+  if (button.classList?.contains("dialog-box-launcher")) return true;
+  if (button.hasAttribute?.("data-wb-tool") || button.hasAttribute?.("data-quick-tool")) return true;
+  if (button.classList?.contains("bubble-btn") || button.classList?.contains("sp-use") || button.classList?.contains("sp-alternative") || button.classList?.contains("sp-variant")) {
+    const act = button.dataset.act || ""; return !["close", "dock-left", "dock-right", "dock-bottom", "float", "tools"].includes(act);
+  }
+  if (button.classList?.contains("formatting-toolbar")) return true;
+  if (button.closest?.(".formatting-toolbar")) return true;
+  if (button.classList?.contains("media-action") || button.classList?.contains("media-handle")) return true;
+  if (button.classList?.contains("style-gallery-item") || button.classList?.contains("color-swatch") || button.classList?.contains("theme-card") || button.classList?.contains("named-style-card") || button.classList?.contains("shape-gallery-item") || button.classList?.contains("symbol-btn")) return true;
+  if (EDITING_BUTTON_IDS.has(id)) return true;
+  if (id.startsWith("insert-") || id.startsWith("apply-") || id.startsWith("create-") || id.startsWith("delete-") || id.startsWith("reset-") || id.startsWith("modify-") || id.startsWith("replace-") || id.startsWith("image-") || id.startsWith("table-")) return true;
+  if (EDITING_DATA_ATTRIBUTES.some((attribute) => button.hasAttribute?.(attribute))) {
+    const commentAction = button.getAttribute("data-comment-action");
+    const versionAction = button.getAttribute("data-version-action");
+    const refAction = button.getAttribute("data-ref-action");
+    const changeAction = button.getAttribute("data-change-action");
+    if (commentAction === "goto") return false;
+    if (versionAction === null && refAction === null && changeAction === null) return true;
+    if (commentAction) return !["goto"].includes(commentAction);
+    if (versionAction) return versionAction === "restore";
+    if (refAction) return refAction === "insert" || refAction === "delete";
+    if (changeAction) return changeAction === "accept" || changeAction === "reject";
+    return true;
+  }
+  return false;
+}
+
+function contextualDisabled(button, context) {
+  const id = button.id || "";
+  const insertion = context.hasInsertionPoint;
+  const selection = context.hasSelection;
+  const target = context.render;
+  const formattingInsertionCommands = new Set([
+    "bold-btn", "italic-btn", "underline-btn", "strike-btn", "code-btn", "sub-btn", "sup-btn", "link-btn", "clear-format-btn",
+    "outdent-btn", "indent-btn", "align-left", "align-center", "align-right", "align-justify", "bullets", "numbers",
+  ]);
+  if (id === "copy-btn") return !selection;
+  if (id === "cut-btn") return !selection;
+  if (id === "paste-btn" || id === "paste-split-toggle" || id === "paste-special" || button.hasAttribute?.("data-paste-mode")) return !insertion || !context.clipboardAvailable || context.clipboardPermissionDenied;
+  if (id === "format-painter") return !target || (!insertion && !context.formatSource);
+  if (id === "format-painter-lock") return !target || (!insertion && !context.formatSource);
+  if (id === "clear-format-btn") return !insertion;
+  if (formattingInsertionCommands.has(id)) return !insertion;
+  if (id === "outdent-btn" && insertion && !context.inList) {
+    const block = context.currentBlock;
+    const indented = Boolean(block?.style?.marginLeft || block?.style?.paddingLeft || block?.style?.textIndent);
+    if (!indented) return true;
+  }
+  if (button.classList?.contains("formatting-toolbar")) return !target;
+  if (button.classList?.contains("style-gallery-item") || button.classList?.contains("color-swatch") || button.classList?.contains("symbol-btn") || button.classList?.contains("named-style-card")) return !insertion;
+  if (button.classList?.contains("shape-gallery-item")) return !target;
+  if (button.classList?.contains("theme-card")) return !target;
+  if (id === "insert-shape-btn" || id === "insert-chart" || id === "insert-equation" || id === "insert-image" || id === "insert-drawing" || id === "insert-table") return !target;
+  if (id === "apply-shape-style") return !findSelectedShape();
+  if (id === "apply-image-alt" || id === "image-decorative" || id === "apply-object-wrapping" || id === "image-edit-btn") return !context.hasImage;
+  if (id === "insert-image-caption" || id === "insert-figure-caption") return !context.hasImage;
+  if (id === "table-edit-btn") return !(context.inTable || context.hasTable);
+  if (id === "image-resize") return !context.hasImage; // component-level checks dimensions as well
+  if (id === "add-comment") return !insertion || !(document.getElementById("comment-input")?.value || "").trim();
+  if (button.getAttribute?.("data-comment-action") === "reply") return !(button.parentElement?.querySelector(".comment-reply-input")?.value || "").trim();
+  if (id === "accept-change" || id === "reject-change" || id === "accept-all-changes" || id === "reject-all-changes" || button.hasAttribute?.("data-change-action")) return !context.hasChanges;
+  if (id === "insert-citation" || id === "insert-bibliography") return !insertion;
+  if (id === "apply-named-style" || id === "modify-named-style" || id === "reset-named-style" || id === "delete-named-style") return !(document.getElementById("named-style-select")?.value || "");
+  if (id === "delete-theme") { const currentTheme = document.getElementById("document-theme")?.value || currentLayout.theme; return !(currentLayout.customThemes || []).some((theme) => theme.id === currentTheme); }
+  if (id === "insert-bookmark" || id === "insert-cross-ref" || id === "insert-index-entry") return !insertion;
+  return false;
+}
+
+const renderDisabledState = new WeakMap();
+const readOnlyFormState = new WeakMap();
+
+function updateRenderDisabled(button, contextual = false, protectedView = false) {
+  if (!button) return;
+  const renderOwned = button.dataset?.ribbonRenderDisabled === "true";
+  const protectedOwned = button.dataset?.protectedViewDisabled === "true";
+  let state = renderDisabledState.get(button);
+  if (!state) { state = { appDisabled: Boolean(button.disabled) && !renderOwned && !protectedOwned }; renderDisabledState.set(button, state); }
+  if (!renderOwned && !protectedOwned) state.appDisabled = Boolean(button.disabled);
+  const nextDisabled = Boolean(state.appDisabled || contextual || protectedView);
+  setButtonDisabled(button, nextDisabled);
+  if (button.dataset) {
+    if (contextual) button.dataset.ribbonRenderDisabled = "true"; else delete button.dataset.ribbonRenderDisabled;
+    if (protectedView) button.dataset.protectedViewDisabled = "true"; else delete button.dataset.protectedViewDisabled;
+  }
+  return button;
+}
+
+function setProtectedDisabled(button, disabled, contextual = false) { return updateRenderDisabled(button, contextual, Boolean(disabled)); }
+
+function syncRenderedReadOnlyControls(readOnly) {
+  const controls = [...document.querySelectorAll(".formatting-toolbar input,.formatting-toolbar select,.formatting-toolbar textarea,.properties-inspector input,.properties-inspector select,.properties-inspector textarea")];
+  controls.forEach((control) => {
+    if (readOnly) {
+      if (!readOnlyFormState.has(control)) readOnlyFormState.set(control, Boolean(control.disabled));
+      control.disabled = true; control.setAttribute("aria-disabled", "true");
+    } else if (readOnlyFormState.has(control)) {
+      control.disabled = readOnlyFormState.get(control); control.removeAttribute("aria-disabled"); readOnlyFormState.delete(control);
+      if (!control.disabled) control.setAttribute("aria-disabled", "false");
+    }
+  });
+}
+
+let clipboardPermissionState = "unknown";
+let clipboardPermissionDenied = false;
+
+function clipboardAvailable() { return Boolean(navigator.clipboard?.readText || navigator.clipboard?.read); }
+
+async function syncClipboardPermission() {
+  if (!navigator.permissions?.query || !clipboardAvailable()) return;
+  try {
+    const status = await navigator.permissions.query({ name: "clipboard-read" });
+    clipboardPermissionState = status.state;
+    clipboardPermissionDenied = status.state === "denied";
+    status.onchange = () => { clipboardPermissionState = status.state; clipboardPermissionDenied = status.state === "denied"; renderRibbonState(); };
+    renderRibbonState();
+  } catch { /* permission query not supported for this browser */ }
+}
+
 function renderRibbonState() {
   const target = editor();
-  const readOnly = document.body.classList.contains("view-read-mode") || document.body.classList.contains("protected-view") || target?.getAttribute("contenteditable") === "false";
-  const hasSelection = Boolean(window.getSelection()?.toString().trim()) || Boolean(window.getSelection()?.rangeCount && !window.getSelection().isCollapsed);
-  const setProtectedDisabled = (button, disabled) => {
-    if (!button) return;
-    if (disabled) { button.dataset.protectedViewDisabled = "true"; button.disabled = true; }
-    else if (button.dataset.protectedViewDisabled === "true") { button.disabled = false; delete button.dataset.protectedViewDisabled; }
+  const readOnly = isEditorReadOnly();
+  const currentBlock = strictCurrentBlock();
+  const context = {
+    render: Boolean(target),
+    readOnly,
+    hasSelection: hasSelection(),
+    hasInsertionPoint: hasInsertionPoint(),
+    currentBlock,
+    inList: Boolean(currentBlock?.closest?.("ul,ol,li")),
+    inTable: Boolean(currentBlock?.closest?.("table,td,th") || hasTable()),
+    hasImage: hasImage(),
+    hasTable: hasTable(),
+    hasChanges: hasChanges(),
+    formatSource: Boolean(formatSource),
+    formatPainterOnce,
+    history: Boolean(document.getElementById("undo-btn") || document.getElementById("redo-btn")),
+    protectedView: document.body?.classList.contains("protected-view"),
+    clipboardAvailable: clipboardAvailable(),
+    clipboardPermissionDenied: clipboardPermissionDenied || clipboardPermissionState === "denied",
   };
-  [...document.querySelectorAll(".formatting-toolbar button,.expansion-panel button")].forEach((button) => setProtectedDisabled(button, readOnly));
-  if (!readOnly) {
-    const copy = document.getElementById("copy-btn"); if (copy) copy.disabled = !hasSelection;
-    const cut = document.getElementById("cut-btn"); if (cut) cut.disabled = !hasSelection;
-    const painter = document.getElementById("format-painter"); if (painter) painter.disabled = !target;
-    const painterKeep = document.getElementById("format-painter-lock"); if (painterKeep) painterKeep.disabled = !target;
-  }
+  syncRenderedReadOnlyControls(readOnly);
+  const buttons = [...document.querySelectorAll("button,[role=\"button\"]")];
+  buttons.forEach((button) => {
+    if (button.classList?.contains("command-result")) {
+      const command = commandPaletteCommands[Number(button.dataset.commandIndex)] || null;
+      const requiresEditing = commandRequiresEditing(command);
+      updateRenderDisabled(button, !command, readOnly && requiresEditing);
+      return;
+    }
+    const findReplaceDisabled = (() => {
+      const id = button.id || "";
+      const hasMatches = Boolean(editor()?.querySelector("mark.search-hit"));
+      const query = Boolean((document.getElementById("search-input")?.value || "").trim());
+      if (id === "search-prev" || id === "search-next") return !hasMatches;
+      if (id === "replace-btn") return !hasMatches;
+      if (id === "replace-all-btn") return !query || !hasMatches;
+      if (id === "replace-all-book-btn") return !query || !projectId();
+      return null;
+    })();
+    updateRenderDisabled(button, contextualDisabled(button, context) || findReplaceDisabled === true, readOnly && isEditingButton(button));
+  });
+
+  // Merged split controls reflect their children without owning their child state.
+  document.querySelectorAll(".split-button,.media-inline-toolbar").forEach((container) => {
+    const childButtons = [...container.querySelectorAll("button,[role=\"button\"]")];
+    const disabled = childButtons.length ? childButtons.every((child) => isButtonDisabled(child)) : readOnly;
+    container.classList?.toggle("is-disabled", disabled); container.classList?.toggle("disabled", disabled); container.classList?.toggle("inactive", disabled); container.setAttribute("aria-disabled", String(disabled));
+  });
+
+  document.querySelectorAll(".media-handle").forEach((handle) => {
+    updateRenderDisabled(handle, false, readOnly);
+  });
+
+  const formatPainter = document.getElementById("format-painter");
+  if (formatPainter) formatPainter.setAttribute("aria-pressed", String(Boolean(formatSource)));
+  const painterKeep = document.getElementById("format-painter-lock");
+  if (painterKeep) painterKeep.setAttribute("aria-pressed", String(Boolean(formatSource && formatPainterOnce)));
+
+  // Disabled controls cannot leave stale live-preview artifacts behind.
+  if (readOnly && canvasPreviewSnapshot) cancelCanvasPreview();
+
+  if (document.body?.classList.contains("keytips-visible") && !keytipsRebuilding) showKeyTips();
+  document.dispatchEvent(new Event("render-ribbon-state"));
 }
+
+function renderScreenTips(root = document) { applyScreenTips(root); }
+function renderKeyTips() { showKeyTips(); }
+
 
 function prepareGroupDropdowns(root = document) {
   const groups = [...(root.querySelectorAll?.(".formatting-toolbar .ribbon-group") || [])];
@@ -2565,25 +2863,30 @@ function updateRibbonDensity() {
 }
 
 const KEYTIP_CHARS = "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+let keytipsRebuilding = false;
 
 function showKeyTips() {
-  const buttons = [...document.querySelectorAll(".ribbon-tabs [data-ribbon-tab],.formatting-toolbar button,.expansion-panel button")].filter((button) => !button.hidden && !button.disabled);
-  let index = 0;
-  buttons.forEach((button) => {
-    const key = KEYTIP_CHARS[index % KEYTIP_CHARS.length]; index += 1; button.dataset.keytip = key;
-    let badge = button.querySelector(":scope > .keytip"); if (!badge) { badge = document.createElement("span"); badge.className = "keytip"; badge.setAttribute("aria-hidden", "true"); button.append(badge); }
-    badge.textContent = key; badge.hidden = false;
-  });
-  document.body.classList.add("keytips-visible");
+  keytipsRebuilding = true;
+  try {
+    renderRibbonState(); renderScreenTips();
+    document.querySelectorAll(".keytip").forEach((badge) => badge.remove());
+    const buttons = [...document.querySelectorAll(".ribbon-tabs [data-ribbon-tab],.formatting-toolbar button,.expansion-panel button")].filter((button) => !button.hidden && !isButtonDisabled(button));
+    let index = 0;
+    buttons.forEach((button) => {
+      const key = KEYTIP_CHARS[index % KEYTIP_CHARS.length]; index += 1; button.dataset.keytip = key;
+      const badge = document.createElement("span"); badge.className = "keytip"; badge.setAttribute("aria-hidden", "true"); badge.textContent = key; badge.hidden = false; button.append(badge);
+    });
+    document.body.classList.add("keytips-visible");
+  } finally { keytipsRebuilding = false; }
 }
 
 function hideKeyTips() { document.body.classList.remove("keytips-visible"); }
 
 function setupRibbonPatterns() {
-  applyScreenTips(); prepareGroupDropdowns(); renderRibbonState(); updateRibbonDensity();
+  applyScreenTips(); prepareGroupDropdowns(); renderRibbonState(); updateRibbonDensity(); syncClipboardPermission();
   document.addEventListener("click", () => document.querySelectorAll(".formatting-toolbar .ribbon-group.group-open").forEach((group) => { group.classList.remove("group-open"); group.querySelector(".ribbon-group-menu-btn")?.setAttribute("aria-expanded", "false"); }));
   window.addEventListener("resize", updateRibbonDensity);
-  document.addEventListener("keyup", (event) => { if (event.key === "Alt") hideKeyTips(); }, true);
+  // KeyTips remain open until a key is pressed or Escape dismisses them.
 }
 
 function queryCommandStateSafe(command) { try { return Boolean(document.queryCommandState(command)); } catch { return false; } }
@@ -2718,6 +3021,7 @@ function renderStyleGallery() {
     button.addEventListener("focus", () => startCanvasPreview(() => applyBlockStylePreview(value))); button.addEventListener("blur", cancelCanvasPreview);
     button.addEventListener("click", (event) => { event.preventDefault(); commitCanvasPreview(() => { style.value = value; style.dispatchEvent(new Event("change", { bubbles: true })); }); });
   });
+  renderRibbonState();
 }
 
 const LIVE_PREVIEW_COLORS = ["#111827", "#374151", "#6b7280", "#dc2626", "#ea580c", "#d97706", "#059669", "#0284c7", "#2563eb", "#7c3aed", "#db2777", "#ffffff", "#f3f4f6", "#fef3c7", "#dbeafe", "#dcfce7", "#fee2e2", "#fce7f3"];
@@ -2732,6 +3036,7 @@ function renderColorGallery() {
     button.addEventListener("mouseleave", cancelCanvasPreview); button.addEventListener("focus", () => startCanvasPreview(() => document.execCommand(command, false, color))); button.addEventListener("blur", cancelCanvasPreview);
     button.addEventListener("click", (event) => { event.preventDefault(); commitCanvasPreview(() => { document.execCommand("styleWithCSS", false, true); document.execCommand(command, false, color); }); });
   });
+  renderRibbonState();
 }
 
 function setupLivePreview() { renderStyleGallery(); renderColorGallery(); }
@@ -2760,6 +3065,12 @@ function mountExpansion() {
   injectProofreadSplitButton();
   setupRibbonPatterns();
   setupLivePreview();
+  syncEditorContentEditable();
+  renderRibbonState();
+  if (typeof MutationObserver !== "undefined") {
+    const readOnlyObserver = new MutationObserver(() => { syncEditorContentEditable(); renderRibbonState(); });
+    readOnlyObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  }
 }
 
 function wireOriginalPageControls() {
@@ -2899,6 +3210,7 @@ function renderContextualTabs(event) {
   const active = document.querySelector("[data-ribbon-tab].active")?.dataset.ribbonTab;
   if (active === "image" && !selectedImage) selectRibbonTab("home");
   if (active === "table" && !selectedTable) selectRibbonTab("home");
+  renderRibbonState();
 }
 
 function selectRibbonTab(name) {
@@ -2923,6 +3235,7 @@ function selectRibbonTab(name) {
       "ribbon-home-hidden",
       !home && !document.body.classList.contains("ribbon-show-all"),
     );
+  renderRibbonState();
 }
 function injectPanel(name, title, body, extraClass = "") {
   const panel = document.createElement("section");
@@ -2981,32 +3294,26 @@ function injectFormattingControls() {
   [group, clipboardGroup].forEach((section) => section.querySelectorAll("button").forEach((button) => button.addEventListener("mousedown", (event) => event.preventDefault())));
   refreshIcons(group); refreshIcons(clipboardGroup);
   document.getElementById("format-painter")?.addEventListener("click", () => {
-    if (formatSource && formatPainterOnce) {
-      formatSource = null;
-      formatPainterOnce = false;
-    } else {
-      captureFormatting();
-      formatPainterOnce = false;
-    }
-    document
-      .getElementById("format-painter")
-      ?.setAttribute("aria-pressed", String(Boolean(formatSource)));
+    if (isEditorReadOnly()) return;
+    if (formatSource && formatPainterOnce) { formatSource = null; formatPainterOnce = false; }
+    else if (formatSource && selectionInEditorNonEmpty()) { applyCapturedFormatting(); }
+    else if (formatSource) { formatSource = null; formatPainterOnce = false; }
+    else { captureFormatting(); formatPainterOnce = false; }
+    renderRibbonState();
   });
   document
     .getElementById("format-painter-lock")
     ?.addEventListener("click", () => {
+      if (isEditorReadOnly()) return;
       captureFormatting();
       formatPainterOnce = true;
-      document
-        .getElementById("format-painter")
-        ?.setAttribute("aria-pressed", String(Boolean(formatSource)));
+      renderRibbonState();
     });
   document
     .getElementById("copy-btn")
     ?.addEventListener("click", () => copySelection("copy"));
   document.getElementById("cut-btn")?.addEventListener("click", () => {
-    copySelection("cut");
-    changed();
+    if (copySelection("cut")) changed();
   });
   document.getElementById("paste-btn")?.addEventListener("click", () => pasteClipboardMode("text-only"));
   document.getElementById("paste-split-toggle")?.addEventListener("click", (event) => {
@@ -3085,6 +3392,7 @@ function renderShapeGallery(filter = "") {
     if (hidden) hidden.value = selectedShape;
     renderShapeGallery(document.getElementById("shape-search")?.value || "");
   }));
+  renderRibbonState();
 }
 
 function findSelectedShape() {
@@ -3095,6 +3403,7 @@ function findSelectedShape() {
 }
 
 function applyShapeStyle() {
+  if (isEditorReadOnly()) return;
   const shape = findSelectedShape();
   if (!shape) { toast("Select a shape first.", "warning"); return; }
   const kind = shape.dataset.shape || "rect";
@@ -3133,6 +3442,7 @@ function renderSymbols(filter = "") {
         insertSymbol(button.dataset.symbol),
       ),
     );
+  renderRibbonState();
 }
 function wireInsertPanel() {
   renderSymbols();
@@ -3870,23 +4180,32 @@ function renderDocumentNavigation() {
       )
       .join("") || "<p>No headings.</p>";
 }
+function syncEditorContentEditable() {
+  const target = editor();
+  if (!target) return;
+  const readOnly = document.body.classList.contains("view-read-mode") || document.body.classList.contains("protected-view");
+  target.setAttribute("contenteditable", readOnly ? "false" : "true");
+  target.setAttribute("aria-readonly", String(readOnly));
+  // Keep native contenteditable and rendered commands in sync.
+}
+
+function setProtectedView(enabled) {
+  document.body.classList.toggle("protected-view", Boolean(enabled));
+  syncEditorContentEditable(); renderRibbonState();
+  return Boolean(enabled);
+}
+
 function setViewMode(mode) {
-  const page = document.querySelector(".page-canvas");
   document.body.classList.remove(
-    "view-print-layout",
-    "view-read-mode",
-    "view-web-layout",
-    "view-draft",
-    "view-outline",
-    "view-split",
+    "view-print-layout", "view-read-mode", "view-web-layout", "view-draft", "view-outline", "view-split",
   );
   document.body.classList.add(`view-${mode}`);
-  document
-    .querySelectorAll(".view-buttons button")
-    .forEach((button) => button.classList.remove("active"));
+  document.querySelectorAll(".view-buttons button").forEach((button) => button.classList.remove("active"));
   document.getElementById(`view-${mode}`)?.classList.add("active");
+  syncEditorContentEditable();
   if (mode === "outline") renderDocumentNavigation();
   if (mode === "navigation") renderDocumentNavigation();
+  renderRibbonState();
 }
 function wireViewPanel() {
   document
@@ -4443,12 +4762,33 @@ function setCommandPaletteActive(index) {
 
 async function runCommand(command) {
   if (!command) return;
+  if (isEditorReadOnly() && commandRequiresEditing(command)) { renderRibbonState(); return; }
   try { await command.run(); } catch (err) { toast(err?.message || "Command failed", "error"); }
   try {
     const previous = JSON.parse(localStorage.getItem("scribbler.recentCommands") || "[]");
     localStorage.setItem("scribbler.recentCommands", JSON.stringify([command.label, ...previous.filter((item) => item !== command.label)].slice(0, 12)));
   } catch { /* storage unavailable */ }
   closeCommandPalette();
+}
+
+function commandRequiresEditing(command) {
+  if (!command) return false;
+  if (command.requiresEditing === true) return true;
+  if (command.requiresEditing === false) return false;
+  const label = String(command.label || "").toLowerCase().trim();
+  const alwaysAvailable = new Set([
+    "document styles", "styles task pane", "navigation task pane", "named styles", "version history", "word count", "entire book word count",
+    "accessibility check", "document theme", "cross reference", "add reference", "ribbon customize", "find replace", "spell check", "read mode", "print layout", "zoom in", "zoom out", "export word docx",
+  ]);
+  if (alwaysAvailable.has(label)) return false;
+  const editing = new Set([
+    "bold", "italic", "underline", "clear formatting", "insert table", "insert image", "insert drawing", "insert link", "insert symbol", "insert equation", "insert chart", "insert shape",
+    "page size", "page margins", "page orientation", "page break", "section break", "track changes", "add comment", "accept all changes", "reject all changes",
+    "table of contents", "insert footnote", "insert endnote", "insert citation", "insert caption", "insert bookmark", "insert index", "watermark", "headers", "footers", "page numbers",
+    "format painter", "paste special", "import word docx", "insert section", "insert-caption", "insert-shape",
+  ]);
+  if (editing.has(label)) return true;
+  return label.startsWith("insert ") || label.startsWith("add ");
 }
 
 function renderCommands() {
@@ -4476,6 +4816,7 @@ function renderCommands() {
   host.querySelectorAll("[data-command-index]").forEach((button) => button.addEventListener("click", () => runCommand(commandPaletteCommands[Number(button.dataset.commandIndex)])));
   if (commandPaletteCommands.length) setCommandPaletteActive(0);
   else input?.removeAttribute("aria-activedescendant");
+  renderRibbonState();
 }
 function openCommandPalette() {
   if (!commandPalette) return;
@@ -4696,6 +5037,7 @@ function searchRegex(query, global = true) {
   );
 }
 function replaceCurrent() {
+  if (isEditorReadOnly()) return;
   const replacement = document.getElementById("replace-input")?.value || "";
   const marks = [...(editor()?.querySelectorAll("mark.search-hit") || [])];
   let mark =
@@ -4714,6 +5056,7 @@ function replaceCurrent() {
     ?.dispatchEvent(new Event("input", { bubbles: true }));
 }
 async function replaceAll(scope = "chapter") {
+  if (isEditorReadOnly()) return;
   if (scope === "book") return replaceAllBook();
   const query = document.getElementById("search-input")?.value || "";
   if (!query) return;
@@ -4766,6 +5109,7 @@ function replaceInHtml(html, query, replacement) {
   return doc.body.innerHTML;
 }
 async function replaceAllBook() {
+  if (isEditorReadOnly()) return;
   const query = document.getElementById("search-input")?.value || "";
   if (!query || !projectId()) return;
   const replacement = document.getElementById("replace-input")?.value || "";
@@ -4843,6 +5187,11 @@ function replaceInRootWithOptions(root, query, replacement, options = {}) {
 function handleExpansionShortcuts(event) {
   const key = event.key?.toLowerCase();
   const modifier = event.ctrlKey || event.metaKey;
+  const readOnlyBlocked = isEditorReadOnly() && (
+    (modifier && ['x', 'v', 'z', 'y', 'k', 'b', 'i', 'u'].includes(key)) ||
+    (modifier && event.shiftKey && key === 'x') || key === 'delete' || key === 'backspace'
+  );
+  if (readOnlyBlocked) { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); return; }
   if (event.ctrlKey && !event.metaKey && key === "f1") {
     event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
     let mode = "always"; try { mode = localStorage.getItem("scribbler.ribbon.displayMode") || "always"; } catch { /* ignore */ }
@@ -4850,7 +5199,7 @@ function handleExpansionShortcuts(event) {
   }
   if (event.key === "Alt" && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); showKeyTips(); return; }
   if (key === "escape") { hideKeyTips(); if (document.body.classList.contains("ribbon-full-screen")) { applyRibbonDisplayMode("always"); } }
-  if (trackChanges && modifier && editor()?.contains(event.target)) {
+  if (trackChanges && !isEditorReadOnly() && modifier && editor()?.contains(event.target)) {
     const trackedCommands = { b: "bold", i: "italic", u: "underline" };
     let command = trackedCommands[key];
     if (event.shiftKey && key === "x") command = "strikeThrough";
@@ -4891,6 +5240,7 @@ function handleExpansionShortcuts(event) {
 }
 
 function handleTrackedBeforeInput(event) {
+  if (isEditorReadOnly()) { event.preventDefault(); event.stopPropagation(); return; }
   if (!trackChanges) return;
   const inputType = event.inputType || "";
   const sel = window.getSelection();
@@ -4929,6 +5279,7 @@ function handleTrackedFormattingClicks(event) {
   if (!trackChanges) return;
   const button = event.target.closest?.("button");
   if (!button) return;
+  if (isEditorReadOnly() || isButtonDisabled(button)) { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); return; }
   const commands = {
     "bold-btn": "bold",
     "italic-btn": "italic",
@@ -4988,6 +5339,9 @@ export {
   insertSymbol,
   renderAccessibility,
   renderReviewIfPresent,
+  renderRibbonState,
+  setProtectedView,
+  syncEditorContentEditable,
 };
 function insertFootnoteFallback() {
   insertNote("footnote", "");

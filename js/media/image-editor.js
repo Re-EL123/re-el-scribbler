@@ -2,6 +2,7 @@
 // targeted adjustments, sharpening, blur, filters, duotones and shadows.
 
 import { refreshIcons } from '../core/ui.js';
+import { isButtonDisabled, setButtonDisabled } from '../core/button-disabled.js';
 
 let initialised = false;
 let modal = null;
@@ -281,13 +282,13 @@ function clampCrop(rect, maxW, maxH) {
 }
 
 function applyAspect(rect) {
-  if (aspect === 'free' || !rect) return rect;
+  if (aspect === 'free' || !rect) { syncImageEditorState(); return rect; }
   const ratios = { '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9, '3:2': 3 / 2 };
   const ratio = ratios[aspect];
   const next = { ...rect };
   if (next.w / next.h > ratio) next.w = next.h * ratio;
   else next.h = next.w / ratio;
-  return next;
+  syncImageEditorState(); return next;
 }
 
 function canvasPoint(event) {
@@ -298,17 +299,67 @@ function canvasPoint(event) {
   };
 }
 
+function setImageButton(id, disabled) { setButtonDisabled(el(id), disabled); }
+
+export function syncImageEditorState() {
+  const renderReady = Boolean(canvas && ctx);
+  const canRender = renderReady && Boolean(img);
+  const hasCrop = Boolean(cropRect && cropRect.w > 0 && cropRect.h > 0);
+  const hasCropMode = cropMode && hasCrop;
+  const canUndo = historyIndex > 0;
+  const canRedo = historyIndex >= 0 && historyIndex < history.length - 1;
+  const canReset = canRender && Boolean(selectedImage?.src || selectedImage?.currentSrc || history[0]);
+  const canSmartCrop = canRender && Boolean(img?.naturalWidth && img?.naturalHeight);
+  const canPerspective = canRender && Array.isArray(perspectiveQuad) && perspectiveQuad.length === 4;
+  const canResize = canRender && Number(el('image-width')?.value) > 0 && Number(el('image-height')?.value) > 0;
+  const canApply = canRender;
+
+  // Rendered buttons are synchronized explicitly; native fields are synchronized below.
+
+  setImageButton('image-crop-toggle', !canRender);
+  setImageButton('image-crop-apply', !canRender || !hasCrop);
+  setImageButton('image-crop-clear', !canRender || !hasCrop);
+  document.querySelectorAll('[data-image-aspect]').forEach((button) => setButtonDisabled(button, !canRender || !cropMode));
+  setImageButton('image-rotate-left', !canRender);
+  setImageButton('image-rotate-right', !canRender);
+  setImageButton('image-flip-h', !canRender);
+  setImageButton('image-flip-v', !canRender);
+  setImageButton('image-undo', !canRender || !canUndo);
+  setImageButton('image-redo', !canRender || !canRedo);
+  setImageButton('image-reset', !canReset);
+  setImageButton('image-auto-adjust', !canRender);
+  setImageButton('image-apply-adjust', !canRender);
+  setImageButton('image-smart-crop', !canSmartCrop);
+  setImageButton('image-perspective', !canRender || !canPerspective);
+  setImageButton('image-resize', !canResize);
+  setImageButton('image-editor-cancel', false);
+  setImageButton('image-editor-apply', !canApply);
+  const close = el('image-editor-modal')?.querySelector('[data-close="image-editor-modal"]'); setButtonDisabled(close, false);
+
+  // Native form controls receive the same inapplicable-state treatment.
+  ['image-rotation', 'image-brightness', 'image-contrast', 'image-saturate', 'image-grayscale', 'image-blur', 'image-highlights', 'image-shadows', 'image-sharpen', 'image-target',
+    'image-shape', 'image-radius', 'image-bg-blur', 'image-auto-focus', 'image-face-retouch', 'image-filter', 'image-duo-a', 'image-duo-b', 'image-shadow', 'image-width', 'image-height',
+  ].forEach((id) => { const control = el(id); if (control) control.disabled = !canRender; });
+  const radius = el('image-radius'); if (radius) radius.disabled = !canRender || state.shape !== 'rounded';
+  const duoA = el('image-duo-a'); if (duoA) duoA.disabled = !canRender || state.filter !== 'duotone';
+  const duoB = el('image-duo-b'); if (duoB) duoB.disabled = !canRender || state.filter !== 'duotone';
+  const replace = el('image-replace'); if (replace) replace.disabled = !canRender;
+
+  return { canRender, hasCrop, hasCropMode, canUndo, canRedo, canReset, canSmartCrop, canPerspective, canResize, canApply, canShapeFilter: canRender, canTransform: canRender };
+}
+
 function render() {
-  if (!canvas || !ctx || !img) return;
+  if (!canvas || !ctx) { syncImageEditorState(); return; }
+  if (!img) { syncImageEditorState(); return; }
   const out = compose(false);
-  if (!out) return;
+  if (!out) { syncImageEditorState(); return; }
   canvas.width = out.width;
   canvas.height = out.height;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(out, 0, 0);
   const overlay = el('image-crop-overlay');
-  if (!overlay) return;
-  if (!cropMode || !cropRect) { overlay.hidden = true; return; }
+  if (!overlay) { syncImageEditorState(); return; }
+  if (!cropMode || !cropRect) { overlay.hidden = true; syncImageEditorState(); return; }
   overlay.hidden = false;
   const scaleX = canvas.clientWidth / canvas.width;
   const scaleY = canvas.clientHeight / canvas.height;
@@ -317,6 +368,7 @@ function render() {
   overlay.style.width = `${cropRect.w * scaleX}px`;
   overlay.style.height = `${cropRect.h * scaleY}px`;
   if (el('image-crop-size')) el('image-crop-size').textContent = `${Math.round(cropRect.w)} × ${Math.round(cropRect.h)} px`;
+  syncImageEditorState();
 }
 
 function queueRender() {
@@ -351,10 +403,7 @@ function syncDimensions() {
   if (el('image-height')) el('image-height').value = img.naturalHeight;
 }
 
-function syncHistoryButtons() {
-  if (el('image-undo')) el('image-undo').disabled = historyIndex <= 0;
-  if (el('image-redo')) el('image-redo').disabled = historyIndex >= history.length - 1;
-}
+function syncHistoryButtons() { syncImageEditorState(); }
 
 async function bake() {
   if (!img) return;
@@ -404,6 +453,7 @@ function resetState() {
   if (el('image-crop-toggle')) { el('image-crop-toggle').classList.remove('active'); el('image-crop-toggle').setAttribute('aria-pressed', 'false'); }
   if (el('image-perspective')) { el('image-perspective').classList.remove('active'); el('image-perspective').setAttribute('aria-pressed', 'false'); }
   document.querySelectorAll('[data-image-aspect]').forEach((button) => button.classList.toggle('active', button.dataset.imageAspect === 'free'));
+  syncImageEditorState();
 }
 
 function outputStyle() {
@@ -577,6 +627,7 @@ function wireOnce() {
   cropOverlay?.addEventListener('pointerdown', (event) => { event.stopPropagation(); onPointerDown(event); });
 
   el('image-crop-toggle')?.addEventListener('click', (event) => {
+    if (isButtonDisabled(event.currentTarget)) return;
     cropMode = !cropMode;
     event.currentTarget.classList.toggle('active', cropMode);
     event.currentTarget.setAttribute('aria-pressed', String(cropMode));
@@ -587,14 +638,15 @@ function wireOnce() {
     button.addEventListener('click', () => {
       aspect = button.dataset.imageAspect;
       document.querySelectorAll('[data-image-aspect]').forEach((item) => item.classList.toggle('active', item === button));
-      if (cropRect) { cropRect = applyAspect(cropRect); render(); }
+      if (cropRect) { cropRect = applyAspect(cropRect); render(); } else syncImageEditorState();
     });
   });
   el('image-crop-apply')?.addEventListener('click', () => {
+    if (isButtonDisabled(el('image-crop-apply'))) return;
     if (!cropRect) { setError('Drag on the image to choose a crop area first.'); return; }
     bake();
   });
-  el('image-crop-clear')?.addEventListener('click', () => { cropRect = null; render(); });
+  el('image-crop-clear')?.addEventListener('click', () => { if (isButtonDisabled(el('image-crop-clear'))) return; cropRect = null; render(); });
   el('image-smart-crop')?.addEventListener('click', smartCrop);
   el('image-auto-adjust')?.addEventListener('click', autoAdjust);
   el('image-perspective')?.addEventListener('click', (event) => {
@@ -637,8 +689,9 @@ function wireOnce() {
   el('image-auto-focus')?.addEventListener('change', (event) => { state.autoFocus = event.target.checked; queueRender(); });
   el('image-face-retouch')?.addEventListener('change', (event) => { state.faceRetouch = event.target.checked; queueRender(); });
 
-  el('image-apply-adjust')?.addEventListener('click', bake);
+  el('image-apply-adjust')?.addEventListener('click', () => { if (!isButtonDisabled(el('image-apply-adjust'))) bake(); });
   el('image-resize')?.addEventListener('click', () => {
+    if (isButtonDisabled(el('image-resize'))) return;
     const w = Number(el('image-width')?.value) || img?.naturalWidth;
     const h = Number(el('image-height')?.value) || img?.naturalHeight;
     if (!img || !w || !h) return;
@@ -661,23 +714,27 @@ function wireOnce() {
     await setImage(url);
   });
   el('image-undo')?.addEventListener('click', () => {
-    if (historyIndex <= 0) return;
+    if (isButtonDisabled(el('image-undo')) || historyIndex <= 0) return;
     historyIndex -= 1;
     setImage(history[historyIndex], { resetHistory: false });
   });
   el('image-redo')?.addEventListener('click', () => {
-    if (historyIndex >= history.length - 1) return;
+    if (isButtonDisabled(el('image-redo')) || historyIndex >= history.length - 1) return;
     historyIndex += 1;
     setImage(history[historyIndex], { resetHistory: false });
   });
   el('image-reset')?.addEventListener('click', async () => {
+    if (isButtonDisabled(el('image-reset'))) return;
     if (!selectedImage) return;
     resetState();
     await setImage(selectedImage.src);
   });
+  el('image-width')?.addEventListener('input', syncImageEditorState);
+  el('image-height')?.addEventListener('input', syncImageEditorState);
   el('image-editor-cancel')?.addEventListener('click', closeImageEditor);
   modal?.querySelector('[data-close="image-editor-modal"]')?.addEventListener('click', closeImageEditor);
   el('image-editor-apply')?.addEventListener('click', async () => {
+    if (isButtonDisabled(el('image-editor-apply')) || !img) return;
     try {
       const dataUrl = compose(true).toDataURL('image/png');
       if (onApplyCallback) await onApplyCallback(dataUrl, selectedImage, outputStyle());
@@ -707,6 +764,7 @@ export function closeImageEditor() {
   if (!modal) return;
   modal.style.display = 'none';
   modal.setAttribute('aria-hidden', 'true');
+  syncImageEditorState();
 }
 
 export function initImageEditor(opts = {}) {

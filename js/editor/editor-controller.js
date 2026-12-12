@@ -11,7 +11,8 @@ import { initSelectionBubble } from '../core/selection-bubble.js';
 import { initFindReplace } from '../core/find-replace.js';
 import { htmlToDocxBlob } from '../../vendor/html-to-docx-lite.js';
 import { htmlToMarkdown, htmlToPlainText, buildFullHtml } from '../utils/export-format.js';
-import { initEditorExpansion, getLayout, loadDocument as loadExpansionDocument } from './editor-expansion.js';
+import { initEditorExpansion, getLayout, loadDocument as loadExpansionDocument, renderRibbonState } from './editor-expansion.js';
+import { setButtonDisabled } from '../core/button-disabled.js';
 
 const params = new URLSearchParams(location.search);
 const projectId = params.get('projectId');
@@ -279,7 +280,7 @@ function setFormStatus(form, message, type) {
 
 function setButtonLoading(button, busy, label, loadingText, defaultText) {
   if (!button) return;
-  button.disabled = busy;
+  setButtonDisabled(button, busy);
   button.dataset.loading = String(busy);
   if (label) label.textContent = busy ? loadingText : defaultText;
   const defaultIcon = button.querySelector('.btn-icon:not(.btn-spinner)');
@@ -457,6 +458,7 @@ function replaceListWithParagraphs(list) {
 }
 
 function clearFormattingDeep() {
+  if (isEditorReadOnly()) return;
   const editor = contentEl();
   if (!editor) return;
   if (!selectionInEditor()) restoreSelection();
@@ -526,6 +528,7 @@ function clearFormattingDeep() {
 }
 
 function applyTextStyle(value) {
+  if (isEditorReadOnly()) return;
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
   const before = contentEl().innerHTML;
@@ -675,6 +678,7 @@ function normalizeColor(value) {
 }
 
 function exec(command, value) {
+  if (isEditorReadOnly()) return false;
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
   const styledCommands = ['foreColor', 'hiliteColor', 'fontName'];
@@ -696,6 +700,7 @@ function selectedText() {
 }
 
 function wrapSelection(tag) {
+  if (isEditorReadOnly()) return;
   const text = selectedText().trim();
   if (!text) {
     toast('Select some text first.', 'warning');
@@ -711,6 +716,7 @@ function wrapSelection(tag) {
 }
 
 function insertHtml(html) {
+  if (isEditorReadOnly()) return;
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
   historySuspended = true;
@@ -1031,11 +1037,21 @@ function updateWordCount() {
   if (label) label.textContent = `${percent}%`;
 }
 
+function isEditorReadOnly() {
+  const target = contentEl();
+  return Boolean(
+    document.body.classList.contains('view-read-mode') || document.body.classList.contains('protected-view') ||
+    target?.getAttribute('contenteditable') === 'false' || target?.getAttribute('aria-readonly') === 'true'
+  );
+}
+
 function syncHistoryButtons() {
-  const undoButton = document.getElementById('undo-btn');
-  const redoButton = document.getElementById('redo-btn');
-  if (undoButton) undoButton.disabled = historyIndex <= 0;
-  if (redoButton) redoButton.disabled = historyIndex < 0 || historyIndex >= historySnapshots.length - 1;
+  const readOnly = isEditorReadOnly();
+  const undoAvailable = !readOnly && historyIndex > 0;
+  const redoAvailable = !readOnly && historyIndex >= 0 && historyIndex < historySnapshots.length - 1;
+  setButtonDisabled(document.getElementById('undo-btn'), !undoAvailable);
+  setButtonDisabled(document.getElementById('redo-btn'), !redoAvailable);
+  renderRibbonState?.();
 }
 
 function snapshotEditor() {
@@ -1150,6 +1166,7 @@ async function save() {
 /* ---------- Toolbar ---------- */
 
 function applyFontSize(pt) {
+  if (isEditorReadOnly()) return;
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
   const before = contentEl().innerHTML;
@@ -1173,6 +1190,7 @@ function applyFontSize(pt) {
 }
 
 function applyLineHeight(value) {
+  if (isEditorReadOnly()) return;
   contentEl().focus();
   if (!selectionInEditor()) restoreSelection();
   const sel = window.getSelection();
@@ -1423,7 +1441,7 @@ function wireInspector() {
 }
 
 function applyImageEdit(dataUrl, imageElement, style = {}) {
-  if (!dataUrl || !imageElement) return;
+  if (isEditorReadOnly() || !dataUrl || !imageElement) return;
   imageElement.src = dataUrl;
   imageElement.style.maxWidth = '100%';
   Object.assign(imageElement.style, style);
@@ -1434,6 +1452,7 @@ function applyImageEdit(dataUrl, imageElement, style = {}) {
 
 function wireImageEditor() {
   document.getElementById('image-edit-btn')?.addEventListener('click', () => {
+    if (isEditorReadOnly()) return;
     if (!state.selectedImage) {
       toast('Select an image on the page first.', 'warning');
       switchTab('image');
@@ -1460,11 +1479,22 @@ function proofreadText() {
   return text.slice(0, 4000);
 }
 
+function syncProofreadState() {
+  const hasText = Boolean(contentEl()?.innerText?.trim() || selectedText().trim());
+  const canProofread = hasText && !proofPending && !proofDisabled;
+  setButtonDisabled(document.getElementById('proofread-status'), !canProofread);
+  ['proofread-grammar-check', 'proofread-full-check', 'proofread-clarity'].forEach((id) => setButtonDisabled(document.getElementById(id), !canProofread));
+  ['proofread-spell-check'].forEach((id) => setButtonDisabled(document.getElementById(id), false));
+  setButtonDisabled(document.getElementById('spell-toggle-btn'), false);
+  setButtonDisabled(document.getElementById('proofread-split-toggle'), proofPending);
+  renderRibbonState?.();
+}
+
 async function runProofread() {
-  if (proofPending || proofDisabled) return;
+  if (proofPending || proofDisabled) return; // Proofreading remains available in Read Mode and Protected View.
   const text = proofreadText();
-  if (!text) return;
-  proofPending = true;
+  if (!text) { syncProofreadState(); return; }
+  proofPending = true; syncProofreadState();
   const button = document.getElementById('proofread-status');
   const label = document.getElementById('proofread-label');
   if (label) label.textContent = 'Checking...';
@@ -1481,13 +1511,14 @@ async function runProofread() {
     if (err?.code === 'AI_NOT_CONFIGURED') proofDisabled = true;
     if (label) label.textContent = proofDisabled ? 'Proofread off' : 'Proofread unavailable';
   } finally {
-    proofPending = false;
+    proofPending = false; syncProofreadState();
   }
 }
 
 function wireLiveProofread() {
   const editor = contentEl();
   const button = document.getElementById('proofread-status');
+  syncProofreadState();
   editor.addEventListener('input', () => {
     clearTimeout(proofTimer);
     proofTimer = setTimeout(runProofread, 1400);
@@ -1530,6 +1561,7 @@ async function transformInlineImage(image, action) {
 }
 
 function handleInlineMediaAction(action, wrapper) {
+  if (isEditorReadOnly() || !wrapper) return;
   const media = wrapper.querySelector('.media');
   if (media?.tagName === 'TABLE') {
     if (action === 'table-edit') return openTableEditor(media, { onChange: markUnsaved });
@@ -1559,6 +1591,7 @@ function handleInlineMediaAction(action, wrapper) {
 function wireTableEditor() {
   initTableEditor({ onChange: markUnsaved, onInsert: insertHtml });
   document.getElementById('table-edit-btn')?.addEventListener('click', () => {
+    if (isEditorReadOnly()) return;
     let table = state.selectedTable;
     if (!table || !contentEl().contains(table)) table = contentEl().querySelector('table');
     if (!table) {
@@ -1568,6 +1601,7 @@ function wireTableEditor() {
     openTableEditor(table, { onChange: markUnsaved });
   });
   document.getElementById('table-insert-btn')?.addEventListener('click', () => {
+    if (isEditorReadOnly()) return;
     openTableCreate({ insert: insertHtml });
   });
 }
@@ -1651,7 +1685,7 @@ function clearHighlights() {
   });
   state.searchMatches = [];
   state.searchIndex = -1;
-  updateSearchCount();
+  updateSearchCount(); document.dispatchEvent(new Event('selectionchange'));
 }
 
 function updateSearchCount() {
@@ -1705,7 +1739,7 @@ function highlightCurrent() {
     current.classList.add('current');
     current.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
-  updateSearchCount();
+  updateSearchCount(); document.dispatchEvent(new Event('selectionchange'));
 }
 
 function stepSearch(delta) {
@@ -1907,10 +1941,11 @@ function wireExport() {
   });
   document.querySelectorAll('#export-modal [data-export-format]').forEach(btn => {
     btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
       const fmt = btn.dataset.exportFormat;
       const nameEl = btn.querySelector('.panel-item-name');
       const originalLabel = nameEl?.textContent || '';
-      btn.disabled = true;
+      setButtonDisabled(btn, true);
       if (nameEl) nameEl.textContent = 'Preparing...';
       try {
         const { export: data } = await api(`/projects/${projectId}/export`, { params: { format: fmt } });
@@ -1985,7 +2020,7 @@ function wireExport() {
       } catch (err) {
         toast(err.message, 'error');
       } finally {
-        btn.disabled = false;
+        setButtonDisabled(btn, false);
         if (nameEl) nameEl.textContent = originalLabel;
       }
     });
@@ -2001,6 +2036,17 @@ function downloadBlob(content, filename, type){
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+
+function blockedReadOnlyShortcut(event) {
+  const key = (event.key || '').toLowerCase();
+  const modifier = event.ctrlKey || event.metaKey;
+  if (key === 'delete' || key === 'backspace') return true;
+  if (modifier && ['x', 'v', 'z', 'y', 'k', 'b', 'i', 'u'].includes(key)) return true;
+  if (modifier && event.shiftKey && key === 'x') return true;
+  if (modifier && event.shiftKey && key === 'z') return true;
+  if (key === 'f2' || key === 'f12') return true; // rename/focus editing conveniences remain unavailable
+  return false;
+}
 
 /* ---------- Keyboard / focus ---------- */
 
@@ -2101,26 +2147,28 @@ function wireEditingBehaviour() {
     const key = e.key.toLowerCase();
     const modifier = e.ctrlKey || e.metaKey;
     const target = e.target;
+    const readOnly = isEditorReadOnly();
+    if (readOnly && blockedReadOnlyShortcut(e)) { e.preventDefault(); e.stopPropagation(); return; }
     const eventInEditor = target === editor || editor.contains(target) ||
       Boolean(target?.closest?.('.formatting-toolbar')) ||
       document.activeElement === editor || editor.contains(document.activeElement);
     if (modifier && eventInEditor && key === 'z') {
       e.preventDefault();
       e.stopPropagation();
-      if (e.shiftKey) redo(); else undo();
+      if (!readOnly) { if (e.shiftKey) redo(); else undo(); }
       return;
     }
     if (modifier && eventInEditor && key === 'y') {
       e.preventDefault();
       e.stopPropagation();
-      redo();
+      if (!readOnly) redo();
       return;
     }
     if ((e.key === ' ' || e.key === 'Spacebar')) {
       const el = document.activeElement;
       const editable =
         el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
-      if (!editable) {
+      if (!readOnly && !editable) {
         e.preventDefault();
         focusEditor();
       }
@@ -2134,11 +2182,11 @@ function wireEditingBehaviour() {
       if (document.getElementById('search-bar').style.display === 'none') toggleSearch();
       else document.getElementById('search-input').focus();
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    if (!readOnly && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openLinkModal();
     }
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'x') {
+    if (!readOnly && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'x') {
       e.preventDefault();
       exec('strikeThrough');
     }
@@ -2150,9 +2198,15 @@ function wireEditingBehaviour() {
       event.returnValue = '';
     }
   });
+  editor.addEventListener('beforeinput', (event) => { if (isEditorReadOnly()) event.preventDefault(); });
+  editor.addEventListener('paste', (event) => { if (isEditorReadOnly()) event.preventDefault(); });
+  editor.addEventListener('cut', (event) => { if (isEditorReadOnly()) event.preventDefault(); });
+  editor.addEventListener('drop', (event) => { if (isEditorReadOnly()) event.preventDefault(); });
+  editor.addEventListener('input', () => { renderRibbonState(); syncProofreadState(); });
 }
 
 function openLinkModal() {
+  if (isEditorReadOnly()) return;
   rememberSelection();
   const form = document.getElementById('link-form');
   const url = document.getElementById('link-url');
@@ -2269,17 +2323,18 @@ function askConfirm({ title, message, label, onConfirm }) {
   document.getElementById('confirm-message').textContent = message;
   const button = document.getElementById('confirm-action-btn');
   button.textContent = label;
-  button.disabled = false;
+  setButtonDisabled(button, false);
   openEditorModal('confirm-modal', '#confirm-action-btn');
   button.onclick = async () => {
-    button.disabled = true;
+    if (button.disabled) return;
+    setButtonDisabled(button, true);
     button.textContent = 'Working...';
     try {
       await onConfirm();
       closeEditorModal('confirm-modal');
     } catch (err) {
       toast(err.message || 'That action failed', 'error');
-      button.disabled = false;
+      setButtonDisabled(button, false);
       button.textContent = label;
     }
   };

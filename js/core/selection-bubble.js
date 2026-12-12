@@ -1,4 +1,5 @@
 import { toast } from './toast.js';
+import { isButtonDisabled, setButtonDisabled } from './button-disabled.js';
 
 let panelApi = null;
 
@@ -214,15 +215,20 @@ export function initSelectionBubble(root, apiFn) {
   function setLoading(loading, message) {
     panel.classList.toggle('sp-loading', loading);
     panel.querySelectorAll('button').forEach((button) => {
-      if (button.dataset.act === 'close') return;
-      button.disabled = loading || (button.dataset.act === 'undo' && !suggestionHistory.length);
+      if (button.dataset.act === 'close') { setButtonDisabled(button, false); return; }
+      if (loading) {
+        if (!button.disabled && button.dataset.selectionLoadingDisabled !== 'true') button.dataset.selectionLoadingDisabled = 'true';
+        setButtonDisabled(button, true);
+      } else if (button.dataset.selectionLoadingDisabled === 'true') {
+        delete button.dataset.selectionLoadingDisabled; setButtonDisabled(button, false);
+      }
+      if (!loading && button.dataset.act === 'undo') setButtonDisabled(button, suggestionHistory.length === 0);
     });
     if (loading) setStatus(message || 'Working...');
+    document.dispatchEvent(new Event('selectionchange'));
   }
 
-  function syncUndo() {
-    undoBtn.disabled = suggestionHistory.length === 0;
-  }
+  function syncUndo() { setButtonDisabled(undoBtn, suggestionHistory.length === 0); }
 
   function setSuggestion(text, { push = true } = {}) {
     if (push) suggestionHistory.push(resultEl.value);
@@ -520,7 +526,7 @@ export function initSelectionBubble(root, apiFn) {
 
   panel.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
-    if (!btn || btn.disabled) return;
+    if (!btn || isButtonDisabled(btn)) return;
     const act = btn.dataset.act;
     if (act?.startsWith('dock-')) return setDock(act.slice(5));
     if (act === 'float') return setDock('float');
